@@ -1875,6 +1875,7 @@
     ['all', '全部'],
     ['beauty', '仅美化'],
     ['beauty_on', '美化(已开)'],
+    ['beauty_off', '美化(已禁)'],
     ['hide', '仅隐藏'],
     ['display', '显示(全部)'],
     ['on', '已开启'],
@@ -1891,6 +1892,7 @@
     if (filter === 'all') return true;
     if (filter === 'beauty') return k === 'beauty';
     if (filter === 'beauty_on') return k === 'beauty' && !!r.enabled;
+    if (filter === 'beauty_off') return k === 'beauty' && !r.enabled;
     if (filter === 'hide') return k === 'hide';
     if (filter === 'display') return k === 'beauty' || k === 'hide';
     if (filter === 'on') return !!r.enabled;
@@ -1923,6 +1925,24 @@
     while (ri < rootS.length) out.push(rootS[ri++]);
     return out;
   }
+  const isBeautyFilter = f => f === 'beauty' || f === 'beauty_on' || f === 'beauty_off';
+  const toggleBeautyFilter = which => {
+    const cur = S.vm[which].filter;
+    vmSet(which, { filter: isBeautyFilter(cur) ? 'all' : 'beauty' });
+  };
+  const cycleStatusFilter = which => {
+    const cur = S.vm[which].filter;
+    const mode = S.beautyFilterMode === 'stay_beauty' ? 'stay_beauty' : 'exit_on_all';
+    if (isBeautyFilter(cur)) {
+      if (mode === 'stay_beauty') {
+        vmSet(which, { filter: cur === 'beauty_on' ? 'beauty_off' : 'beauty_on' });
+      } else {
+        vmSet(which, { filter: cur === 'beauty' ? 'beauty_on' : cur === 'beauty_on' ? 'beauty_off' : 'all' });
+      }
+      return;
+    }
+    vmSet(which, { filter: cur === 'all' ? 'on' : cur === 'on' ? 'off' : 'all' });
+  };
   function vmSet(which, patch) {
     Object.assign(S.vm[which], patch);
     if (S.vmSync && patch.filter) S.vm[which === 'main' ? 'quick' : 'main'].filter = patch.filter;
@@ -1931,17 +1951,17 @@
   function paintVm() {
     const c = S.vm.main;
     if (el.beautyBtn) {
-      const on = c.filter === 'beauty';
+      const on = isBeautyFilter(c.filter);
       el.beautyBtn.classList.toggle('on', on);
       el.beautyBtn.textContent = '';
       el.beautyBtn.append(h('i', { class: 'fa-solid fa-wand-magic-sparkles' }), h('span', {}, on ? '仅美化 ✓' : '仅美化'));
     }
     if (el.vmBtn) {
-      const fMeta = VM_FILTER.find(x => x[0] === c.filter) || VM_FILTER[0];
+      const label = (c.filter === 'on' || c.filter === 'beauty_on') ? '已开启' : (c.filter === 'off' || c.filter === 'beauty_off') ? '已禁用' : (c.filter === 'all' || c.filter === 'beauty') ? '全部' : ((VM_FILTER.find(x => x[0] === c.filter) || VM_FILTER[0])[1]);
+      const ic = (c.filter === 'on' || c.filter === 'beauty_on') ? 'fa-toggle-on' : (c.filter === 'off' || c.filter === 'beauty_off') ? 'fa-toggle-off' : 'fa-eye';
       el.vmBtn.textContent = '';
-      const ic = c.filter === 'beauty' || c.filter === 'beauty_on' ? 'fa-wand-magic-sparkles' : c.filter === 'on' ? 'fa-toggle-on' : c.filter === 'off' ? 'fa-toggle-off' : 'fa-eye';
-      el.vmBtn.append(h('i', { class: 'fa-solid ' + ic }), h('span', {}, fMeta[1]));
-      el.vmBtn.classList.toggle('on', c.filter !== 'all');
+      el.vmBtn.append(h('i', { class: 'fa-solid ' + ic }), h('span', {}, label));
+      el.vmBtn.classList.toggle('on', c.filter === 'on' || c.filter === 'off' || c.filter === 'beauty_on' || c.filter === 'beauty_off');
     }
     if (el.vmDir) {
       el.vmDir.textContent = '';
@@ -2742,6 +2762,7 @@
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgRxSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
       swRow('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; save(); applyTheme(); syncPref({ tabAccent: v }); }),
+      (() => { const bfSel = h('select', { class: 'rxmgr-sel', style: 'width:auto', onchange: e => { S.beautyFilterMode = e.target.value; save(); } }, [['exit_on_all', '切到全部时退出仅美化'], ['stay_beauty', '仅美化内仅切开 / 关']].map(([v, t]) => h('option', { value: v }, t))); bfSel.value = S.beautyFilterMode === 'stay_beauty' ? 'stay_beauty' : 'exit_on_all'; return h('label', { class: 'rxmgr-pk' }, [h('span', { style: 'flex:1' }, '仅美化与状态筛选联动'), bfSel]); })(),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgHighlight(); } }, '搜索高亮设置 ›'),
       swRow('筛选状态：主面板与快捷面板互通', !!S.vmSync, v => { S.vmSync = v; if (v) S.vm.quick.filter = S.vm.main.filter; save(); paintVm(); render(); }),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgVm('main'); } }, '列表视图 · 主面板 ›'),
@@ -3423,14 +3444,14 @@
     [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'rxmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
     const qvCfg = rxQView();
     const vwBtns = [
-      qvCfg.filter ? h('button', { class: 'rxmgr-qic' + (vc.filter === 'beauty' ? ' on' : ''), title: '仅看美化', onclick: () => vmSet('quick', { filter: vc.filter === 'beauty' ? 'all' : 'beauty' }) }, h('i', { class: 'fa-solid fa-wand-magic-sparkles' })) : null,
-      qvCfg.statusFilter ? h('button', { class: 'rxmgr-qic' + (vc.filter === 'on' || vc.filter === 'off' ? ' on' : ''), title: '显示：' + ({ all: '全部', on: '已开启', off: '已禁用' }[vc.filter] || '全部'), onclick: () => vmSet('quick', { filter: vc.filter === 'all' ? 'on' : vc.filter === 'on' ? 'off' : 'all' }) }, h('i', { class: 'fa-solid ' + ({ on: 'fa-toggle-on', off: 'fa-toggle-off' }[vc.filter] || 'fa-eye') })) : null,
+      qvCfg.filter ? h('button', { class: 'rxmgr-qic' + (isBeautyFilter(vc.filter) ? ' on' : ''), title: '仅看美化', onclick: () => toggleBeautyFilter('quick') }, h('i', { class: 'fa-solid fa-wand-magic-sparkles' })) : null,
+      qvCfg.statusFilter ? h('button', { class: 'rxmgr-qic' + ((vc.filter === 'on' || vc.filter === 'off' || vc.filter === 'beauty_on' || vc.filter === 'beauty_off') ? ' on' : ''), title: '显示：' + ({ all: '全部', on: '已开启', off: '已禁用', beauty: '美化(全部)', beauty_on: '美化(已开)', beauty_off: '美化(已禁)' }[vc.filter] || '全部'), onclick: () => cycleStatusFilter('quick') }, h('i', { class: 'fa-solid ' + ((vc.filter === 'on' || vc.filter === 'beauty_on') ? 'fa-toggle-on' : (vc.filter === 'off' || vc.filter === 'beauty_off') ? 'fa-toggle-off' : 'fa-eye') })) : null,
       qvCfg.dir ? h('button', { class: 'rxmgr-qic' + (vc.dir === 'desc' ? ' on' : ''), title: '正/倒序', onclick: () => vmSet('quick', { dir: vc.dir === 'desc' ? 'asc' : 'desc' }) }, h('i', { class: 'fa-solid ' + (vc.dir === 'desc' ? 'fa-arrow-up-9-1' : 'fa-arrow-down-1-9') })) : null,
       qvCfg.gear ? h('button', { class: 'rxmgr-qic' + (vmActive(vc) ? ' on' : ''), title: '筛选与视图', onclick: () => dlgVm('quick') }, svgI(GEAR)) : null,
     ].filter(Boolean);
     if (vwBtns.length) el.qtabs.append(h('span', { class: 'rxmgr-qvw' }, vwBtns));
     if (el.qsearchBox) el.qsearchBox.style.display = S.qsearch === false ? 'none' : '';
-    if (el.qft) { const kb = el.qft.querySelector('[data-k="beauty"]'); if (kb) kb.classList.toggle('on', vc.filter === 'beauty'); }
+    if (el.qft) { const kb = el.qft.querySelector('[data-k="beauty"]'); if (kb) kb.classList.toggle('on', isBeautyFilter(vc.filter)); }
     for (const n of vt) {
       if (n.type !== 'folder') { if (rowVisible(n, k, 'all')) jobs.push(() => qRow(n, false)); continue; }
       const fm = !k || (n.name || '').toLowerCase().includes(k), isOpen = k ? true : !!S.open[n.id];
@@ -4191,15 +4212,11 @@
   el.sb = h('div', { class: 'rxmgr-sb' });
   el.beautyBtn = h('button', {
     class: 'rxmgr-b rxmgr-vm-btn', title: '一键筛选「美化（仅影响显示）」',
-    onclick: () => vmSet('main', { filter: S.vm.main.filter === 'beauty' ? 'all' : 'beauty' }),
+    onclick: () => toggleBeautyFilter('main'),
   });
   el.vmBtn = h('button', {
-    class: 'rxmgr-b rxmgr-vm-btn', title: '切换筛选：全部 / 已开启 / 已禁用',
-    onclick: () => {
-      const cur = S.vm.main.filter;
-      const next = cur === 'all' ? 'on' : cur === 'on' ? 'off' : 'all';
-      vmSet('main', { filter: next });
-    },
+    class: 'rxmgr-b rxmgr-vm-btn', title: '切换筛选：全部 / 已开启 / 已禁用（仅美化联动按偏好）',
+    onclick: () => cycleStatusFilter('main'),
   });
   el.vmDir = h('button', { class: 'rxmgr-b rxmgr-vm-btn', onclick: () => vmSet('main', { dir: S.vm.main.dir === 'desc' ? 'asc' : 'desc' }) });
   el.vmCfg = h('button', { class: 'rxmgr-b rxmgr-vm-btn', title: '列表视图', onclick: () => dlgVm('main') });
@@ -4348,5 +4365,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.4.3 已加载');
+  rxLog('INFO', '正则管理器 v3.4.4 已加载');
 })();
