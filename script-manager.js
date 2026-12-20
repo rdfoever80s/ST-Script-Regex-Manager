@@ -4246,7 +4246,16 @@
         _stopQrWatch();
         if (existing) existing.remove();
       } else if (qrBar) {
-        const hostBox = qrBar.querySelector('.qr--buttons') || qrBar;
+        let hostBox = qrBar.querySelector('.qr--buttons');
+        if (!hostBox) {
+          hostBox = D.getElementById('stmgr-qr-group');
+          if (!hostBox) {
+            hostBox = D.createElement('div');
+            hostBox.id = 'stmgr-qr-group';
+            hostBox.className = 'qr--buttons';
+            qrBar.append(hostBox);
+          }
+        }
         if (!existing) {
           const qb = D.createElement('div');
           qb.id = QR_BTN_ID;
@@ -4269,6 +4278,7 @@
         } else if (existing.parentElement !== hostBox) {
           hostBox.append(existing);
         }
+        try { (P.quickReplyMenu || window.quickReplyMenu)?.applyWhitelistDOMChanges?.(); } catch {}
         _stopQrWatch();
       } else {
         _watchQrBarOnce();
@@ -4916,5 +4926,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.2）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.3）已加载');
 })();

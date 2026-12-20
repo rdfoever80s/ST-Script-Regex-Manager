@@ -4394,5 +4394,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.5.2 已加载');
+  rxLog('INFO', '正则管理器 v3.5.3 已加载');
 })();
