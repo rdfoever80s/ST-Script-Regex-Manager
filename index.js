@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.4.4 */
+/* ST-Script-Regex-Manager v3.5.1 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -284,7 +284,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.4.4</b>
+        <b>脚本 &amp; 正则管理器 v3.5.1</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -325,7 +325,7 @@ import './regex-manager.js';
       const sb = document.getElementById('scrmgr-ball');
       if (sb) sb.style.display = 'none';
     }
-    syncBars(); syncDualBall(); mountExtensionSettings();
+    syncBars(); syncDualBall(); mountExtensionSettings(); try { window.__stmgr_sm?.syncQuickEntry?.(); } catch {}
   }
   setTimeout(boot, 250);
   setTimeout(boot, 1000);
@@ -333,11 +333,12 @@ import './regex-manager.js';
   let _mountTimer = setInterval(() => {
     mountExtensionSettings();
     syncBars();
+    try { window.__stmgr_sm?.syncQuickEntry?.(); } catch {}
     if (!isEnabled()) { const sb = document.getElementById('scrmgr-ball'); if (sb) sb.style.display = 'none'; }
     if (document.getElementById('stmgr-ext-drawer')) {
       clearInterval(_mountTimer);
       _mountTimer = 0;
     }
   }, 2000);
-  console.log('[脚本&正则管理器] v3.4.4 已加载');
+  console.log('[脚本&正则管理器] v3.5.1 已加载');
 })();

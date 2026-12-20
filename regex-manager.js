@@ -161,6 +161,12 @@
     glassEdgeStyle: 'corner',
     glassEdgeReflect: 'adjacent',
     diffuseReflect: 'default',
+    diffusePanelLayer: 'under',
+    diffusePanelTL: true,
+    diffusePanelBR: true,
+    diffuseBtnOpacity: 100,
+    searchInName: true,
+    searchInContent: false,
     sticky: true,
     stickyColor: true,
     stickyArc: 'follow',
@@ -1904,7 +1910,11 @@
   function rowVisible(r, qq, filter = S.vm.main.filter) {
     if (!matchFilter(r, filter)) return false;
     if (!qq) return true;
-    return regexName(r).toLowerCase().includes(qq) || String(r.find_regex ?? '').toLowerCase().includes(qq);
+    const inName = S.searchInName !== false;
+    const inContent = !!S.searchInContent;
+    if (inName && regexName(r).toLowerCase().includes(qq)) return true;
+    if (inContent && (String(r.find_regex ?? '').toLowerCase().includes(qq) || String(r.replace_string ?? '').toLowerCase().includes(qq))) return true;
+    return false;
   }
   function viewTreesFor(c) {
     const sq = s => seq[s.id] || 0, k = c.dir === 'desc' ? -1 : 1;
@@ -2573,8 +2583,12 @@
     const gStyle = st?.glassEdgeStyle || S.glassEdgeStyle || 'corner';
     const gRefl = st?.glassEdgeReflect || S.glassEdgeReflect || 'adjacent';
     const dRefl = st?.diffuseReflect || S.diffuseReflect || 'default';
+    const dpLayer = (st?.diffusePanelLayer || S.diffusePanelLayer) === 'over' ? 'over' : 'under';
+    const dpTL = st && typeof st.diffusePanelTL === 'boolean' ? st.diffusePanelTL : (S.diffusePanelTL !== false);
+    const dpBR = st && typeof st.diffusePanelBR === 'boolean' ? st.diffusePanelBR : (S.diffusePanelBR !== false);
+    const dbOp = Math.max(0, Math.min(100, Number(st?.diffuseBtnOpacity ?? S.diffuseBtnOpacity ?? 100)));
     const tabAcc = st && typeof st.tabAccent === 'boolean' ? st.tabAccent : (S.tabAccent !== false);
-    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, tabAcc, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, st?.listFontSize || fontSize]);
+    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, tabAcc, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, dpLayer, dpTL, dpBR, dbOp, st?.listFontSize || fontSize]);
     if (_themeSig === lastAppliedThemeSig) return;
     lastAppliedThemeSig = _themeSig;
     [el.root, el.quick].forEach(r => {
@@ -2607,6 +2621,10 @@
       r.dataset.glassEdgeStyle = gStyle;
       r.dataset.glassReflect = gRefl;
       r.dataset.diffuseReflect = dRefl;
+      r.dataset.diffusePanelLayer = dpLayer;
+      r.dataset.diffusePanelTl = dpTL ? 'on' : 'off';
+      r.dataset.diffusePanelBr = dpBR ? 'on' : 'off';
+      r.style.setProperty('--rxmgr-diffuse-btn-op', String((dbOp / 100).toFixed(2)));
       if (st?.listFontSize) r.style.setProperty('--rxmgr-list-font', clampFontSize(st.listFontSize) + 'px');
     });
     curDark = dark;
@@ -2762,6 +2780,8 @@
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgRxSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
       swRow('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; save(); applyTheme(); syncPref({ tabAccent: v }); }),
+      swRow('搜索匹配：正则名称', S.searchInName !== false, v => { if (!v && !S.searchInContent) { S.searchInContent = true; toast('至少保留一项搜索范围，已自动勾选「正则内容」'); } S.searchInName = v; save(); render(); renderQuick(); }),
+      swRow('搜索匹配：正则内容（匹配 / 替换式）', !!S.searchInContent, v => { if (!v && S.searchInName === false) { S.searchInName = true; toast('至少保留一项搜索范围，已自动勾选「正则名称」'); } S.searchInContent = v; save(); render(); renderQuick(); }),
       (() => { const bfSel = h('select', { class: 'rxmgr-sel', style: 'width:auto', onchange: e => { S.beautyFilterMode = e.target.value; save(); } }, [['exit_on_all', '切到全部时退出仅美化'], ['stay_beauty', '仅美化内仅切开 / 关']].map(([v, t]) => h('option', { value: v }, t))); bfSel.value = S.beautyFilterMode === 'stay_beauty' ? 'stay_beauty' : 'exit_on_all'; return h('label', { class: 'rxmgr-pk' }, [h('span', { style: 'flex:1' }, '仅美化与状态筛选联动'), bfSel]); })(),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgHighlight(); } }, '搜索高亮设置 ›'),
       swRow('筛选状态：主面板与快捷面板互通', !!S.vmSync, v => { S.vmSync = v; if (v) S.vm.quick.filter = S.vm.main.filter; save(); paintVm(); render(); }),
@@ -3940,6 +3960,15 @@
 .rxmgr-pv.edge-on.diffuse :is(.rxmgr-pv-win,.rxmgr-pv-row,.rxmgr-pv-b)::before{background:radial-gradient(ellipse 58% 102% at 100% 100%,color-mix(in srgb,#fff 20%,var(--pacc) 80%) 0%,color-mix(in srgb,var(--pacc) 16%,transparent) 24%,transparent 70%),radial-gradient(ellipse 88% 30% at 78% 100%,color-mix(in srgb,#fff 10%,var(--pacc) 90%) 0%,color-mix(in srgb,var(--pacc) 7%,transparent) 38%,transparent 84%);opacity:.4}
 .rxmgr-pv.edge-on.diffuse .rxmgr-pv-row.off::after{opacity:.34;filter:saturate(.42)}
 .rxmgr-pv.edge-on.diffuse .rxmgr-pv-row.off::before{opacity:.18;filter:saturate(.3)}
+/* 扩散高光 · 面板光层级 / 上下角独立开关 / 按钮条目透明度 */
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-layer=under] :is(.rxmgr-win,.rxmgr-box,.rxmgr-qwin)::after,
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-layer=under] :is(.rxmgr-win,.rxmgr-box,.rxmgr-qwin)::before{z-index:-1!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-tl=off] :is(.rxmgr-win,.rxmgr-box,.rxmgr-qwin)::after{display:none!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-br=off] :is(.rxmgr-win,.rxmgr-box,.rxmgr-qwin)::before{display:none!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) :is(.rxmgr-row,.rxmgr-b,.rxmgr-tab,.rxmgr-qic,.rxmgr-ar2,.rxmgr-in,.rxmgr-sel)::after{opacity:calc(.98 * var(--rxmgr-diffuse-btn-op,1))!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) :is(.rxmgr-row,.rxmgr-b,.rxmgr-tab,.rxmgr-qic,.rxmgr-ar2,.rxmgr-in,.rxmgr-sel)::before{opacity:calc(.42 * var(--rxmgr-diffuse-btn-op,1))!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) .rxmgr-row.off::after{opacity:calc(.34 * var(--rxmgr-diffuse-btn-op,1))!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) .rxmgr-row.off::before{opacity:calc(.18 * var(--rxmgr-diffuse-btn-op,1))!important}
 
 /* ===== 全包围厚度光 ===== */
 :is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=full]:not([data-material=classic]){--rxmgr-edge-panel:var(--rxmgr-panel-bg);--rxmgr-edge-line:color-mix(in srgb,var(--rxmgr-fg) 28%,transparent)}
@@ -4336,6 +4365,7 @@
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
     if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
+
     if (typeof prefs.accordion === 'boolean' && !!S.accordion !== prefs.accordion) {
       S.accordion = prefs.accordion;
       if (prefs.accordion) { const f = Object.keys(S.open).find(k => S.open[k]); S.open = f ? { [f]: true } : {}; }
@@ -4365,5 +4395,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.4.4 已加载');
+  rxLog('INFO', '正则管理器 v3.5.1 已加载');
 })();

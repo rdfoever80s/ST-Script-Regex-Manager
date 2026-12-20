@@ -87,6 +87,11 @@
   S.sbBar = migrateExpandKey(S.sbBar);
   if (!['default', 'white', 'self', 'adjacent'].includes(S.glassEdgeReflect)) S.glassEdgeReflect = 'adjacent';
   if (!['default', 'white', 'self', 'adjacent'].includes(S.diffuseReflect)) S.diffuseReflect = 'default';
+  if (!['under', 'over'].includes(S.diffusePanelLayer)) S.diffusePanelLayer = 'under';
+  if (S.diffusePanelTL === undefined) S.diffusePanelTL = true;
+  if (S.diffusePanelBR === undefined) S.diffusePanelBR = true;
+  { const _do = Number(S.diffuseBtnOpacity); S.diffuseBtnOpacity = Math.max(0, Math.min(100, Number.isFinite(_do) ? Math.round(_do) : 100)); }
+
   // v2.42：将色弧显示独立于文件夹条目主题；兼容旧版四种组合并保留原视觉状态。
   // 旧 arc -> normal + 色弧开；旧 none -> normal + 色弧关；tint/solid 保留主题并默认色弧关。
   const legacyFolderRowTheme = S.folderRowTheme;
@@ -2959,11 +2964,27 @@
     const diffuseReflect = h('select', { class: 'scrmgr-sel' }, [['default', '默认'], ['white', '纯白光'], ['self', '反射自身（加强本文件夹颜色）'], ['adjacent', '反射相邻（上沿取上方，下沿取下方）']].map(([v, t]) => h('option', { value: v }, t)));
     diffuseReflect.value = S.diffuseReflect;
     const diffuseReflectRow = h('div', { class: 'scrmgr-edge-reflect' }, [lbl('扩散光反射来源'), diffuseReflect]);
-    const glass = h('div', { class: 'scrmgr-appearance' }, [lbl('玻璃不透明度'), h('div', { class: 'scrmgr-fl-rg' }, [opacityIn, opacityOut]), lbl('面板模糊程度'), h('div', { class: 'scrmgr-fl-rg' }, [blurIn, blurOut]), folderThemeRow, folderRowOpacityRow, edgeRow, edgeStyleRow, edgeReflectRow, diffuseReflectRow]);
+    let diffusePanelLayer = S.diffusePanelLayer === 'over' ? 'over' : 'under';
+    let diffusePanelTL = S.diffusePanelTL !== false;
+    let diffusePanelBR = S.diffusePanelBR !== false;
+    let diffuseBtnOpacity = Math.max(0, Math.min(100, Number(S.diffuseBtnOpacity ?? 100)));
+    const dpLayerSel = h('select', { class: 'scrmgr-sel', onchange: () => { diffusePanelLayer = dpLayerSel.value; preview(); } }, [['under', '垫在面板之下（不挡内容，默认）'], ['over', '盖在面板之上（旧效果）']].map(([v, t]) => h('option', { value: v }, t)));
+    dpLayerSel.value = diffusePanelLayer;
+    const dpTLCheck = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: diffusePanelTL, onchange: () => { diffusePanelTL = dpTLCheck.checked; preview(); } });
+    const dpBRCheck = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: diffusePanelBR, onchange: () => { diffusePanelBR = dpBRCheck.checked; preview(); } });
+    const dbOpOut = h('output', { class: 'scrmgr-fl-out' }, diffuseBtnOpacity + '%');
+    const dbOpIn = h('input', { type: 'range', min: 0, max: 100, step: 1, value: diffuseBtnOpacity, oninput: () => { diffuseBtnOpacity = Number(dbOpIn.value); dbOpOut.textContent = diffuseBtnOpacity + '%'; } });
+    const diffuseExtraRow = h('div', { class: 'scrmgr-appearance' }, [
+      lbl('面板扩散光层级（大/小/弹窗面板）'), dpLayerSel,
+      h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '面板光 · 左上角'), dpTLCheck]),
+      h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '面板光 · 右下角'), dpBRCheck]),
+      lbl('按钮与条目扩散光透明度'), h('div', { class: 'scrmgr-fl-rg' }, [dbOpIn, dbOpOut]),
+    ]);
+    const glass = h('div', { class: 'scrmgr-appearance' }, [lbl('玻璃不透明度'), h('div', { class: 'scrmgr-fl-rg' }, [opacityIn, opacityOut]), lbl('面板模糊程度'), h('div', { class: 'scrmgr-fl-rg' }, [blurIn, blurOut]), folderThemeRow, folderRowOpacityRow, edgeRow, edgeStyleRow, edgeReflectRow, diffuseReflectRow, diffuseExtraRow]);
     const themeHint = h('div', { class: 'scrmgr-meta', style: 'margin-top:-5px;margin-bottom:3px;line-height:1.6' });
     const POSTER_DEFAULT = { theme: 'dark', material: 'frosted', glassOpacity: 74, glassBlur: 16, folderRowTheme: 'tint', folderArcVisible: false, glassEdge: true, glassEdgeStyle: 'full', ctl: 'capsule', sbFloat: true, sbStyle: 'wide' };
     let posterTheme = !!S.posterTheme, activePreset = S.activePreset || (posterTheme ? 'builtin_poster' : '');
-    const snapshotCfg = () => ({ posterTheme, borders: { ...borders }, theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value, sbFloat: posterTheme ? true : S.sbFloat, sbStyle: posterTheme ? 'wide' : S.sbStyle });
+    const snapshotCfg = () => ({ posterTheme, borders: { ...borders }, theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, diffusePanelLayer, diffusePanelTL, diffusePanelBR, diffuseBtnOpacity, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value, sbFloat: posterTheme ? true : S.sbFloat, sbStyle: posterTheme ? 'wide' : S.sbStyle });
     const applyCfgToDraft = (cfg, isPoster = false) => {
       posterTheme = isPoster || !!cfg.posterTheme;
       borders = normBorders(cfg.borders, cfg.borderMode, cfg.noBorder); syncBorderChecks();
@@ -2981,6 +3002,10 @@
       edgeStyle.value = cfg.glassEdgeStyle || 'full';
       edgeReflect.value = cfg.glassEdgeReflect || 'adjacent';
       diffuseReflect.value = cfg.diffuseReflect || 'default';
+      diffusePanelLayer = cfg.diffusePanelLayer === 'over' ? 'over' : 'under'; dpLayerSel.value = diffusePanelLayer;
+      diffusePanelTL = cfg.diffusePanelTL !== false; dpTLCheck.checked = diffusePanelTL;
+      diffusePanelBR = cfg.diffusePanelBR !== false; dpBRCheck.checked = diffusePanelBR;
+      diffuseBtnOpacity = Math.max(0, Math.min(100, Number(cfg.diffuseBtnOpacity ?? 100))); dbOpIn.value = diffuseBtnOpacity; dbOpOut.textContent = diffuseBtnOpacity + '%';
       ctl.value = cfg.ctl || 'capsule';
       drawPresets(); preview();
     };
@@ -3028,6 +3053,7 @@
       edgeStyleRow.style.display = noBorder || posterTheme || mat === 'classic' || !edgeLight ? 'none' : '';
       edgeReflectRow.style.display = noBorder || posterTheme || mat === 'classic' || !edgeLight || edgeStyle.value !== 'corner' ? 'none' : '';
       diffuseReflectRow.style.display = noBorder || posterTheme || mat === 'classic' || !edgeLight || edgeStyle.value !== 'diffuse' ? 'none' : '';
+      diffuseExtraRow.style.display = noBorder || posterTheme || mat === 'classic' || !edgeLight || edgeStyle.value !== 'diffuse' ? 'none' : '';
       const dark = themeIsDark(posterTheme ? 'dark' : theme.value);
       const keep = S.theme; S.theme = posterTheme ? 'dark' : theme.value; const acc = pickAccent(dark); S.theme = keep;
       pv.className = `scrmgr-pv ${mat}` + (posterTheme ? ' poster' : '') + (mat !== 'classic' ? ` folder-${posterTheme ? 'tint' : folderTheme.value}` : '') + ` folder-arc-${folderArcVisible ? 'on' : 'off'}` + (S.swColor !== false ? ' sw-color' : '') + (!noBorder && !posterTheme && mat !== 'classic' && edgeLight ? ` edge-on ${edgeStyle.value}` : '') + (!noBorder && !posterTheme && mat !== 'classic' && edgeLight && edgeStyle.value !== 'full' ? ` reflect-${edgeStyle.value === 'diffuse' ? diffuseReflect.value : edgeReflect.value}` : '');
@@ -3035,7 +3061,10 @@
       pv.dataset.bdFolder = borders.folder ? 'on' : 'off';
       pv.dataset.bdRow = borders.row ? 'on' : 'off';
       pv.dataset.bdBtn = borders.btn ? 'on' : 'off';
-      const vars = { '--pbase': dark ? '#121215' : '#f6f6f8', '--pfg': dark ? '#ececf0' : '#222228', '--pacc': hex(acc), '--pknob': lumA(acc) > 0.6 ? '#26262b' : '#fff', '--pop': mat === 'classic' ? '100%' : opacity + '%', '--pblur': mat === 'classic' ? '0px' : Math.round(blur * .28) + 'px', '--pfolder-solid-opacity': folderRowOpacity + '%', '--pfolder-solid-off-opacity': Math.round(folderRowOpacity * .36) + '%' };
+      pv.dataset.diffusePanelLayer = diffusePanelLayer;
+      pv.dataset.diffusePanelTl = diffusePanelTL ? 'on' : 'off';
+      pv.dataset.diffusePanelBr = diffusePanelBR ? 'on' : 'off';
+      const vars = { '--p-diffuse-btn-op': String((diffuseBtnOpacity / 100).toFixed(2)), '--pbase': dark ? '#121215' : '#f6f6f8', '--pfg': dark ? '#ececf0' : '#222228', '--pacc': hex(acc), '--pknob': lumA(acc) > 0.6 ? '#26262b' : '#fff', '--pop': mat === 'classic' ? '100%' : opacity + '%', '--pblur': mat === 'classic' ? '0px' : Math.round(blur * .28) + 'px', '--pfolder-solid-opacity': folderRowOpacity + '%', '--pfolder-solid-off-opacity': Math.round(folderRowOpacity * .36) + '%' };
       themeHint.textContent = theme.value === 'device' ? `当前：${dark ? '夜间' : '日间'}` : ''; themeHint.style.display = themeHint.textContent ? '' : 'none';
       Object.entries(vars).forEach(([k, v]) => pv.style.setProperty(k, v));
       const item = (name, on, folder, ownAccent, upperAccent, lowerAccent) => h('div', { class: 'scrmgr-pv-row' + (folder ? ' fd' : '') + (on ? '' : ' off'), style: folder ? `--p-row-accent:${ownAccent || 'var(--pacc)'};--p-upper-accent:${upperAccent || '#ffffff'};--p-lower-accent:${lowerAccent || '#ffffff'}` : '' }, [
@@ -3061,7 +3090,7 @@
     controls.addEventListener('input', queuePreview); controls.addEventListener('change', queuePreview);
     controls.prepend(h('div', { class: 'scrmgr-pvwrap' }, pv)); drawPresets(); preview();
     appearancePreviewRefresh = preview;
-    modal('外观与材质', controls, [{ text: '取消' }, { text: '应用', cls: 'pri', closeFirst: true, fn: () => { Object.assign(S, { posterTheme, borders: { ...borders }, activePreset, sbStyle: posterTheme ? 'wide' : S.sbStyle, sbFloat: posterTheme ? true : S.sbStyle !== 'dock', theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value }); save(); applyTheme(); render(); updBar(); toast('外观设置已应用'); } }], { wide: true, onClose: () => { if (appearancePreviewRefresh === preview) appearancePreviewRefresh = null; } });
+    modal('外观与材质', controls, [{ text: '取消' }, { text: '应用', cls: 'pri', closeFirst: true, fn: () => { Object.assign(S, { posterTheme, borders: { ...borders }, activePreset, sbStyle: posterTheme ? 'wide' : S.sbStyle, sbFloat: posterTheme ? true : S.sbStyle !== 'dock', theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, diffusePanelLayer, diffusePanelTL, diffusePanelBR, diffuseBtnOpacity, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value }); save(); applyTheme(); render(); updBar(); toast('外观设置已应用'); } }], { wide: true, onClose: () => { if (appearancePreviewRefresh === preview) appearancePreviewRefresh = null; } });
   }
 
   if (S.sticky === undefined) S.sticky = true;
@@ -3166,6 +3195,10 @@
       r.dataset.glassEdgeStyle = ['corner', 'full', 'diffuse'].includes(S.glassEdgeStyle) ? S.glassEdgeStyle : 'corner';
       r.dataset.glassReflect = S.glassEdgeReflect;
       r.dataset.diffuseReflect = S.diffuseReflect;
+      r.dataset.diffusePanelLayer = S.diffusePanelLayer === 'over' ? 'over' : 'under';
+      r.dataset.diffusePanelTl = S.diffusePanelTL !== false ? 'on' : 'off';
+      r.dataset.diffusePanelBr = S.diffusePanelBR !== false ? 'on' : 'off';
+      r.style.setProperty('--scrmgr-diffuse-btn-op', String((Math.max(0, Math.min(100, Number(S.diffuseBtnOpacity ?? 100))) / 100).toFixed(2)));
     });
     curDark = dark; try { applyHl(); } catch {}
     try { quickConfigPreviewRefresh?.(); } catch {}
@@ -3206,6 +3239,10 @@
       glassEdgeStyle: ['corner', 'full', 'diffuse'].includes(S.glassEdgeStyle) ? S.glassEdgeStyle : 'corner',
       glassEdgeReflect: S.glassEdgeReflect,
       diffuseReflect: S.diffuseReflect,
+      diffusePanelLayer: S.diffusePanelLayer === 'over' ? 'over' : 'under',
+      diffusePanelTL: S.diffusePanelTL !== false,
+      diffusePanelBR: S.diffusePanelBR !== false,
+      diffuseBtnOpacity: Math.max(0, Math.min(100, Number(S.diffuseBtnOpacity ?? 100))),
       listFontSize: fontSize,
     };
   }
@@ -3766,6 +3803,21 @@
 .scrmgr-pv.edge-on.diffuse :is(.scrmgr-pv-win,.scrmgr-pv-row,.scrmgr-pv-b)::before{background:radial-gradient(ellipse 58% 102% at 100% 100%,color-mix(in srgb,#fff 20%,var(--pacc) 80%) 0%,color-mix(in srgb,var(--pacc) 16%,transparent) 24%,transparent 70%),radial-gradient(ellipse 88% 30% at 78% 100%,color-mix(in srgb,#fff 10%,var(--pacc) 90%) 0%,color-mix(in srgb,var(--pacc) 7%,transparent) 38%,transparent 84%);opacity:.4}
 .scrmgr-pv.edge-on.diffuse .scrmgr-pv-row.off::after{opacity:.34;filter:saturate(.42)}
 .scrmgr-pv.edge-on.diffuse .scrmgr-pv-row.off::before{opacity:.18;filter:saturate(.3)}
+/* 扩散高光 · 面板光层级 / 上下角独立开关 / 按钮条目透明度 */
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-layer=under] :is(.scrmgr-win,.scrmgr-box,.scrmgr-qwin)::after,
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-layer=under] :is(.scrmgr-win,.scrmgr-box,.scrmgr-qwin)::before{z-index:-1!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-tl=off] :is(.scrmgr-win,.scrmgr-box,.scrmgr-qwin)::after{display:none!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic])[data-diffuse-panel-br=off] :is(.scrmgr-win,.scrmgr-box,.scrmgr-qwin)::before{display:none!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) :is(.scrmgr-row,.scrmgr-b,.scrmgr-tab,.scrmgr-qic,.scrmgr-ar2,.scrmgr-in,.scrmgr-sel)::after{opacity:calc(.98 * var(--scrmgr-diffuse-btn-op,1))!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) :is(.scrmgr-row,.scrmgr-b,.scrmgr-tab,.scrmgr-qic,.scrmgr-ar2,.scrmgr-in,.scrmgr-sel)::before{opacity:calc(.42 * var(--scrmgr-diffuse-btn-op,1))!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) .scrmgr-row.off::after{opacity:calc(.34 * var(--scrmgr-diffuse-btn-op,1))!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]) .scrmgr-row.off::before{opacity:calc(.18 * var(--scrmgr-diffuse-btn-op,1))!important}
+.scrmgr-pv.edge-on.diffuse[data-diffuse-panel-layer=under] .scrmgr-pv-win::after,
+.scrmgr-pv.edge-on.diffuse[data-diffuse-panel-layer=under] .scrmgr-pv-win::before{z-index:-1!important}
+.scrmgr-pv.edge-on.diffuse[data-diffuse-panel-tl=off] .scrmgr-pv-win::after{display:none!important}
+.scrmgr-pv.edge-on.diffuse[data-diffuse-panel-br=off] .scrmgr-pv-win::before{display:none!important}
+.scrmgr-pv.edge-on.diffuse :is(.scrmgr-pv-row,.scrmgr-pv-b)::after{opacity:calc(.98 * var(--p-diffuse-btn-op,1))!important}
+.scrmgr-pv.edge-on.diffuse :is(.scrmgr-pv-row,.scrmgr-pv-b)::before{opacity:calc(.4 * var(--p-diffuse-btn-op,1))!important}
 
 /* ===== 全包围厚度光 ===== */
 :is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=full]:not([data-material=classic]){--scrmgr-edge-panel:var(--scrmgr-panel-bg);--scrmgr-edge-line:color-mix(in srgb,var(--scrmgr-fg) 28%,transparent)}
@@ -4158,8 +4210,35 @@
       if (!el.root.classList.contains('on')) ballOpen();
     });
   }
+  const QR_BTN_ID = 'stmgr-qr-btn';
   function updateQuickReplyButton(visible) {
     try {
+      // 扩展版直接兼容酒馆原生快速回复栏（#qr--bar）
+      const qrBar = D.getElementById('qr--bar') || document.getElementById('qr--bar');
+      const existing = D.getElementById(QR_BTN_ID);
+      if (!visible) {
+        if (existing) existing.remove();
+      } else if (qrBar) {
+        const hostBox = qrBar.querySelector('.qr--buttons') || qrBar;
+        if (!existing) {
+          const qb = D.createElement('div');
+          qb.id = QR_BTN_ID;
+          qb.className = 'qr--button menu_button interactable';
+          qb.setAttribute('role', 'button');
+          qb.tabIndex = 0;
+          qb.title = '打开脚本 & 正则管理器';
+          qb.textContent = '脚本 & 正则';
+          qb.addEventListener('click', e => {
+            e.preventDefault(); e.stopPropagation();
+            if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
+            ballOpen();
+          });
+          hostBox.append(qb);
+        } else if (existing.parentElement !== hostBox) {
+          hostBox.append(existing);
+        }
+      }
+      // 保留酒馆助手按钮 API 兼容（脚本版环境下仍可使用）
       const current = typeof getScriptButtons === 'function' ? (getScriptButtons() || []) : null;
       if (!current || typeof replaceScriptButtons !== 'function') {
         if (visible && typeof appendInexistentScriptButtons === 'function') appendInexistentScriptButtons([{ name: BTN, visible: true }]);
@@ -4747,7 +4826,7 @@
     try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
     appearancePreviewRefresh = null; highlightPreviewRefresh = null;
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
-    [ROOT, STY, WAND, BALL, QUICK, 'scrmgr-liquid-defs'].forEach(i => D.getElementById(i)?.remove()); ballEl = null;
+    [ROOT, STY, WAND, BALL, QUICK, 'scrmgr-liquid-defs', QR_BTN_ID].forEach(i => D.getElementById(i)?.remove()); ballEl = null;
   };
   // === Bridge for merged ST extension ===
   function applySharedPrefs(prefs) {
@@ -4758,6 +4837,7 @@
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
     if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
+
     if (typeof prefs.accordion === 'boolean' && !!S.accordion !== prefs.accordion) {
       S.accordion = prefs.accordion;
       if (prefs.accordion) { const first = Object.keys(S.open).find(k => S.open[k]); S.open = first ? { [first]: true } : {}; }
@@ -4788,6 +4868,7 @@
     getBackgroundImage: () => { try { return currentBackgroundImage(); } catch { return ''; } },
     injectBall,
     applyBallLook,
+    syncQuickEntry: () => { try { updateQuickReplyButton(ballCfg().entries.quick); } catch {} },
     wakeBall: () => ballWake(),
     reliftBall: () => reliftBall(),
     getRoot: () => el.root,
@@ -4799,5 +4880,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.4.4）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.1）已加载');
 })();
