@@ -328,6 +328,28 @@
   const pendingDeleteFolderIds = new Map(); // folderStoreKey -> Set(folderId) 仅用于生成中/失败未确认写回柏宝箱时的防复活保护
   const pendingSwitchQueue = new Map(); // `${sc}|${ow}|${id}` -> { id, checked, scope, owner, name }
   let pendingBbWrite = null; // { sc, ow }
+  let nativeRegexDirty = false;
+  function notifyNativeRegexPanel(reason = '') {
+    if (!nativeRegexDirty) return false;
+    if (isGen()) return false;
+    try {
+      const ctx = _getStCtx();
+      const es = ctx?.eventSource;
+      const ev = ctx?.eventTypes?.SETTINGS_UPDATED || ctx?.event_types?.SETTINGS_UPDATED;
+      if (es?.emit && ev) {
+        es.emit(ev);
+        nativeRegexDirty = false;
+        rxLog('INFO', `已通知酒馆刷新设置/柏宝箱面板 (${reason || 'SETTINGS_UPDATED'})`);
+        return true;
+      }
+      // 兜底：若事件不可用，仍清空脏标记避免反复触发
+      nativeRegexDirty = false;
+      rxLog('WARN', '未找到酒馆 SETTINGS_UPDATED 事件，跳过面板刷新通知');
+    } catch (e) {
+      rxLog('WARN', '通知酒馆刷新面板失败', String(e?.message || e));
+    }
+    return false;
+  }
   let genFlag = 0, idlePollTimer = 0, genFlushTimer = 0;
   const _genHooks = [];
 
@@ -425,7 +447,7 @@
     if (appliedSw > 0 || bbSynced) {
       const parts = [];
       if (appliedSw > 0) parts.push(`已应用 ${appliedSw} 项正则开关`);
-      if (bbSynced) parts.push('已同步柏宝箱分组');
+      if (bbSynced) { parts.push('已同步柏宝箱分组'); notifyNativeRegexPanel('gen_end'); }
       rxLog('INFO', `生成结束自动提交：${parts.join('，')}`);
       toast(`✓ 生成已结束，${parts.join('，')}`);
     } else if (skippedSw > 0) {
@@ -863,6 +885,7 @@
         _lastBbRaw = typeof nextRaw === 'string' ? nextRaw : undefined;
         _lastBbKey = fk;
         _lastBbSig = nextBucketSig;
+        nativeRegexDirty = true;
       }
       let saveMode = 'none';
       try {
@@ -975,6 +998,7 @@
     } else if (wr && wr.deferred) {
       toast(`已同步视图（${bb.length} 组）；聊天生成中，回写已暂存`);
     } else {
+      if (wr && wr.reason === 'written') notifyNativeRegexPanel('sync');
       toast(`✓ 同步完成：柏宝箱 ${bb.length} 组（含默认分组）`);
     }
   }
@@ -2690,10 +2714,14 @@
   // ---------- 顶层弹窗控制 ----------
   function liftRoot(root = el.root) {
     try {
-      try { if (root.matches?.(':popover-open') && typeof root.hidePopover === 'function') root.hidePopover(); } catch {}
-      try { if (root.open && typeof root.close === 'function') root.close(); else if (root.hasAttribute('open')) root.removeAttribute('open'); } catch {}
-      D.body.append(root);
-      if (typeof root.showPopover === 'function') root.showPopover();
+      let topOpen = false;
+      try { topOpen = root.matches?.(':popover-open'); } catch {}
+      if (!topOpen) {
+        try { if (root.open && typeof root.close === 'function') root.close(); else if (root.hasAttribute('open')) root.removeAttribute('open'); } catch {}
+        // 仅在未挂载时 append，避免切换面板时反复把含毛玻璃图层的节点拔出重插导致手机端掉帧
+        if (!root.isConnected) D.body.append(root);
+        if (typeof root.showPopover === 'function') root.showPopover();
+      }
     } catch (e) {
       // Top Layer 不可用或被其他脚本弹窗干扰时，退回普通高优先级 fixed 显示
       try { root.style.setProperty('z-index', '2147483647', 'important'); } catch {}
@@ -2755,6 +2783,7 @@
     try { if (el.root.open) el.root.close(); else el.root.removeAttribute('open'); } catch {}
     el.root.classList.remove('on');
     ballWake(); reliftBall();
+    if (nativeRegexDirty && !isGen()) notifyNativeRegexPanel('close');
     if (dirtyInfo.count > 0) toast(`有 ${dirtyInfo.count} 项正则改动暂存在管理器内，点「总保存」才会生效`, false, 3500);
   };
 
@@ -4231,5 +4260,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.3.8 已加载');
+  rxLog('INFO', '正则管理器 v3.3.9 已加载');
 })();

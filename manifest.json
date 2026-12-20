@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.3.8",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.8：彻底移除切标签点击帧上的同步正则映射与柏宝箱 JSON 序列化检查（改为首帧后异步比对 + 全局原生数组零分配快指纹），并去除 switchTo 重复 close()，实现脚本↔正则零延迟秒切。"
+  "version": "3.3.9",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.9：修复切换面板时 liftRoot() 反复拔插含毛玻璃图层的 Popover DOM 导致手机端掉帧卡顿；柏宝箱分组写入后在收起面板/同步/生成结束时安全发送 SETTINGS_UPDATED 通知酒馆刷新原生正则与柏宝箱界面（不触发 reloadCurrentChat）。"
 }

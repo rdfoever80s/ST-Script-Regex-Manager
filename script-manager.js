@@ -3301,7 +3301,8 @@
           if (root.open && typeof root.close === 'function') root.close();
           else if (root.hasAttribute('open')) root.removeAttribute('open');
         } catch {}
-        if (D.body.lastElementChild !== root) D.body.append(root);
+        // 仅在未挂载时 append：Popover Top Layer 不依赖 DOM 末尾顺序，避免切换时重建毛玻璃合成层
+        if (!root.isConnected) D.body.append(root);
         if (typeof root.showPopover === 'function') {
           root.showPopover();
           try { topOpen = root.matches(':popover-open'); } catch {}
@@ -4788,5 +4789,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.3.8）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.3.9）已加载');
 })();
