@@ -88,8 +88,8 @@
   if (!['default', 'white', 'self', 'adjacent'].includes(S.glassEdgeReflect)) S.glassEdgeReflect = 'adjacent';
   if (!['default', 'white', 'self', 'adjacent'].includes(S.diffuseReflect)) S.diffuseReflect = 'default';
   if (!['under', 'over'].includes(S.diffusePanelLayer)) S.diffusePanelLayer = 'under';
-  if (S.diffusePanelTL === undefined) S.diffusePanelTL = true;
-  if (S.diffusePanelBR === undefined) S.diffusePanelBR = true;
+  if (S.diffusePanelTL === undefined) S.diffusePanelTL = false;
+  if (S.diffusePanelBR === undefined) S.diffusePanelBR = false;
   { const _do = Number(S.diffuseBtnOpacity); S.diffuseBtnOpacity = Math.max(0, Math.min(100, Number.isFinite(_do) ? Math.round(_do) : 100)); }
 
   // v2.42：将色弧显示独立于文件夹条目主题；兼容旧版四种组合并保留原视觉状态。
@@ -2965,15 +2965,21 @@
     diffuseReflect.value = S.diffuseReflect;
     const diffuseReflectRow = h('div', { class: 'scrmgr-edge-reflect' }, [lbl('扩散光反射来源'), diffuseReflect]);
     let diffusePanelLayer = S.diffusePanelLayer === 'over' ? 'over' : 'under';
-    let diffusePanelTL = S.diffusePanelTL !== false;
-    let diffusePanelBR = S.diffusePanelBR !== false;
+    let diffusePanelTL = S.diffusePanelTL === true;
+    let diffusePanelBR = S.diffusePanelBR === true;
     let diffuseBtnOpacity = Math.max(0, Math.min(100, Number(S.diffuseBtnOpacity ?? 100)));
-    const dpLayerSel = h('select', { class: 'scrmgr-sel', onchange: () => { diffusePanelLayer = dpLayerSel.value; preview(); } }, [['under', '垫在面板之下（不挡内容，默认）'], ['over', '盖在面板之上（旧效果）']].map(([v, t]) => h('option', { value: v }, t)));
+    const syncDiffusePv = () => {
+      pv.dataset.diffusePanelLayer = diffusePanelLayer;
+      pv.dataset.diffusePanelTl = diffusePanelTL ? 'on' : 'off';
+      pv.dataset.diffusePanelBr = diffusePanelBR ? 'on' : 'off';
+      pv.style.setProperty('--p-diffuse-btn-op', (diffuseBtnOpacity / 100).toFixed(2));
+    };
+    const dpLayerSel = h('select', { class: 'scrmgr-sel', onchange: e => { e.stopPropagation(); diffusePanelLayer = dpLayerSel.value; syncDiffusePv(); } }, [['under', '垫在面板之下（不挡内容，默认）'], ['over', '盖在面板之上（旧效果）']].map(([v, t]) => h('option', { value: v }, t)));
     dpLayerSel.value = diffusePanelLayer;
-    const dpTLCheck = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: diffusePanelTL, onchange: () => { diffusePanelTL = dpTLCheck.checked; preview(); } });
-    const dpBRCheck = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: diffusePanelBR, onchange: () => { diffusePanelBR = dpBRCheck.checked; preview(); } });
+    const dpTLCheck = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: diffusePanelTL, onchange: e => { e.stopPropagation(); diffusePanelTL = dpTLCheck.checked; syncDiffusePv(); } });
+    const dpBRCheck = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: diffusePanelBR, onchange: e => { e.stopPropagation(); diffusePanelBR = dpBRCheck.checked; syncDiffusePv(); } });
     const dbOpOut = h('output', { class: 'scrmgr-fl-out' }, diffuseBtnOpacity + '%');
-    const dbOpIn = h('input', { type: 'range', min: 0, max: 100, step: 1, value: diffuseBtnOpacity, oninput: () => { diffuseBtnOpacity = Number(dbOpIn.value); dbOpOut.textContent = diffuseBtnOpacity + '%'; } });
+    const dbOpIn = h('input', { type: 'range', min: 0, max: 100, step: 1, value: diffuseBtnOpacity, oninput: e => { e.stopPropagation(); diffuseBtnOpacity = Number(dbOpIn.value); dbOpOut.textContent = diffuseBtnOpacity + '%'; syncDiffusePv(); } });
     const diffuseExtraRow = h('div', { class: 'scrmgr-appearance' }, [
       lbl('面板扩散光层级（大/小/弹窗面板）'), dpLayerSel,
       h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '面板光 · 左上角'), dpTLCheck]),
@@ -3003,8 +3009,8 @@
       edgeReflect.value = cfg.glassEdgeReflect || 'adjacent';
       diffuseReflect.value = cfg.diffuseReflect || 'default';
       diffusePanelLayer = cfg.diffusePanelLayer === 'over' ? 'over' : 'under'; dpLayerSel.value = diffusePanelLayer;
-      diffusePanelTL = cfg.diffusePanelTL !== false; dpTLCheck.checked = diffusePanelTL;
-      diffusePanelBR = cfg.diffusePanelBR !== false; dpBRCheck.checked = diffusePanelBR;
+      diffusePanelTL = cfg.diffusePanelTL === true; dpTLCheck.checked = diffusePanelTL;
+      diffusePanelBR = cfg.diffusePanelBR === true; dpBRCheck.checked = diffusePanelBR;
       diffuseBtnOpacity = Math.max(0, Math.min(100, Number(cfg.diffuseBtnOpacity ?? 100))); dbOpIn.value = diffuseBtnOpacity; dbOpOut.textContent = diffuseBtnOpacity + '%';
       ctl.value = cfg.ctl || 'capsule';
       drawPresets(); preview();
@@ -3196,8 +3202,8 @@
       r.dataset.glassReflect = S.glassEdgeReflect;
       r.dataset.diffuseReflect = S.diffuseReflect;
       r.dataset.diffusePanelLayer = S.diffusePanelLayer === 'over' ? 'over' : 'under';
-      r.dataset.diffusePanelTl = S.diffusePanelTL !== false ? 'on' : 'off';
-      r.dataset.diffusePanelBr = S.diffusePanelBR !== false ? 'on' : 'off';
+      r.dataset.diffusePanelTl = S.diffusePanelTL === true ? 'on' : 'off';
+      r.dataset.diffusePanelBr = S.diffusePanelBR === true ? 'on' : 'off';
       r.style.setProperty('--scrmgr-diffuse-btn-op', String((Math.max(0, Math.min(100, Number(S.diffuseBtnOpacity ?? 100))) / 100).toFixed(2)));
     });
     curDark = dark; try { applyHl(); } catch {}
@@ -3240,8 +3246,8 @@
       glassEdgeReflect: S.glassEdgeReflect,
       diffuseReflect: S.diffuseReflect,
       diffusePanelLayer: S.diffusePanelLayer === 'over' ? 'over' : 'under',
-      diffusePanelTL: S.diffusePanelTL !== false,
-      diffusePanelBR: S.diffusePanelBR !== false,
+      diffusePanelTL: S.diffusePanelTL === true,
+      diffusePanelBR: S.diffusePanelBR === true,
       diffuseBtnOpacity: Math.max(0, Math.min(100, Number(S.diffuseBtnOpacity ?? 100))),
       listFontSize: fontSize,
     };
@@ -4211,12 +4217,33 @@
     });
   }
   const QR_BTN_ID = 'stmgr-qr-btn';
+  let _qrWatch = null;
+  function _stopQrWatch() {
+    if (_qrWatch) { try { _qrWatch.disconnect(); } catch {} _qrWatch = null; }
+  }
+  function _watchQrBarOnce() {
+    if (_qrWatch || !D.body) return;
+    try {
+      _qrWatch = new P.MutationObserver(() => {
+        if (!ballCfg().entries.quick) { _stopQrWatch(); return; }
+        const bar = D.getElementById('qr--bar');
+        if (bar && bar.querySelector('.qr--buttons')) {
+          _stopQrWatch();
+          updateQuickReplyButton(true);
+        }
+      });
+      _qrWatch.observe(D.body, { childList: true, subtree: true });
+      // 最多观察 20 秒，避免长期常驻监听
+      setTimeout(_stopQrWatch, 20000);
+    } catch {}
+  }
   function updateQuickReplyButton(visible) {
     try {
-      // 扩展版直接兼容酒馆原生快速回复栏（#qr--bar）
+      // 兼容酒馆原生快速回复栏（#qr--bar .qr--buttons）及 QR助手（uhhhh15/QR）
       const qrBar = D.getElementById('qr--bar') || document.getElementById('qr--bar');
       const existing = D.getElementById(QR_BTN_ID);
       if (!visible) {
+        _stopQrWatch();
         if (existing) existing.remove();
       } else if (qrBar) {
         const hostBox = qrBar.querySelector('.qr--buttons') || qrBar;
@@ -4227,16 +4254,24 @@
           qb.setAttribute('role', 'button');
           qb.tabIndex = 0;
           qb.title = '打开脚本 & 正则管理器';
-          qb.textContent = '脚本 & 正则';
-          qb.addEventListener('click', e => {
+          const lblEl = D.createElement('div');
+          lblEl.className = 'qr--button-label';
+          lblEl.textContent = '脚本 & 正则';
+          qb.append(lblEl);
+          const onTap = e => {
             e.preventDefault(); e.stopPropagation();
             if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
             ballOpen();
-          });
+          };
+          qb.addEventListener('click', onTap);
+          qb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') onTap(e); });
           hostBox.append(qb);
         } else if (existing.parentElement !== hostBox) {
           hostBox.append(existing);
         }
+        _stopQrWatch();
+      } else {
+        _watchQrBarOnce();
       }
       // 保留酒馆助手按钮 API 兼容（脚本版环境下仍可使用）
       const current = typeof getScriptButtons === 'function' ? (getScriptButtons() || []) : null;
@@ -4823,6 +4858,7 @@
     try { bDragCleanup && bDragCleanup(); bCancelSleep && bCancelSleep(); bResize && P.removeEventListener('resize', bResize); } catch {}
     P.removeEventListener('resize', onQuickResize);
     try { deviceScheme?.removeEventListener ? deviceScheme.removeEventListener('change', onDeviceSchemeChange) : deviceScheme?.removeListener?.(onDeviceSchemeChange); } catch {}
+    _stopQrWatch();
     try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
     appearancePreviewRefresh = null; highlightPreviewRefresh = null;
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
@@ -4880,5 +4916,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.1）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.2）已加载');
 })();

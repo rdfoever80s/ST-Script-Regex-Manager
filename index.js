@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.5.1 */
+/* ST-Script-Regex-Manager v3.5.2 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -284,7 +284,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.5.1</b>
+        <b>脚本 &amp; 正则管理器 v3.5.2</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -340,5 +340,5 @@ import './regex-manager.js';
       _mountTimer = 0;
     }
   }, 2000);
-  console.log('[脚本&正则管理器] v3.5.1 已加载');
+  console.log('[脚本&正则管理器] v3.5.2 已加载');
 })();

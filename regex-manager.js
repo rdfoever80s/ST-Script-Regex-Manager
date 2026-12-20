@@ -162,8 +162,8 @@
     glassEdgeReflect: 'adjacent',
     diffuseReflect: 'default',
     diffusePanelLayer: 'under',
-    diffusePanelTL: true,
-    diffusePanelBR: true,
+    diffusePanelTL: false,
+    diffusePanelBR: false,
     diffuseBtnOpacity: 100,
     searchInName: true,
     searchInContent: false,
@@ -1889,7 +1889,6 @@
     ['prompt', '提示词'],
     ['danger', '双影响/永久'],
   ];
-  const QUICK_FILTER_CYCLE = ['all', 'beauty', 'on', 'off'];
   const vmActive = c => c.filter !== 'all' || c.order !== 'native' || c.dir !== 'asc';
   const viewOrderMismatch = c => c.order !== 'native' || c.dir === 'desc';
 
@@ -2584,8 +2583,8 @@
     const gRefl = st?.glassEdgeReflect || S.glassEdgeReflect || 'adjacent';
     const dRefl = st?.diffuseReflect || S.diffuseReflect || 'default';
     const dpLayer = (st?.diffusePanelLayer || S.diffusePanelLayer) === 'over' ? 'over' : 'under';
-    const dpTL = st && typeof st.diffusePanelTL === 'boolean' ? st.diffusePanelTL : (S.diffusePanelTL !== false);
-    const dpBR = st && typeof st.diffusePanelBR === 'boolean' ? st.diffusePanelBR : (S.diffusePanelBR !== false);
+    const dpTL = st && typeof st.diffusePanelTL === 'boolean' ? st.diffusePanelTL : (S.diffusePanelTL === true);
+    const dpBR = st && typeof st.diffusePanelBR === 'boolean' ? st.diffusePanelBR : (S.diffusePanelBR === true);
     const dbOp = Math.max(0, Math.min(100, Number(st?.diffuseBtnOpacity ?? S.diffuseBtnOpacity ?? 100)));
     const tabAcc = st && typeof st.tabAccent === 'boolean' ? st.tabAccent : (S.tabAccent !== false);
     const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, tabAcc, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, dpLayer, dpTL, dpBR, dbOp, st?.listFontSize || fontSize]);
@@ -4395,5 +4394,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.5.1 已加载');
+  rxLog('INFO', '正则管理器 v3.5.2 已加载');
 })();
