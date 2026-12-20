@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.5.5 */
+/* ST-Script-Regex-Manager v3.5.6 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -68,6 +68,7 @@ import './regex-manager.js';
     if (!raw || typeof raw !== 'object') return out;
     SHARED_PREF_BOOL_KEYS.forEach(k => { if (typeof raw[k] === 'boolean') out[k] = raw[k]; });
     if (['follow', 'on', 'off'].includes(raw.stickyArc)) out.stickyArc = raw.stickyArc;
+    if (['custom', 'native'].includes(raw.importFolderPicker)) out.importFolderPicker = raw.importFolderPicker;
     return out;
   };
   const getSharedPrefs = () => {
@@ -284,7 +285,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.5.5</b>
+        <b>脚本 &amp; 正则管理器 v3.5.6</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -340,5 +341,5 @@ import './regex-manager.js';
       _mountTimer = 0;
     }
   }, 2000);
-  console.log('[脚本&正则管理器] v3.5.5 已加载');
+  console.log('[脚本&正则管理器] v3.5.6 已加载');
 })();

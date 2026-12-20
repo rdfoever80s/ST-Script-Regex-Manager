@@ -19,7 +19,8 @@
       if (LS.getItem(K[nw]) === null && LS.getItem(old) !== null) LS.setItem(K[nw], LS.getItem(old));
     for (const f of [P.__scrmgr_cleanup, P.__tm_cleanup]) if (typeof f === 'function' && /bDragCleanup/.test(String(f))) f();
   } catch {}
-  const INDEX_FILE = 'tm-script-manager-index-v1.json', INDEX_SCHEMA = 1;
+  const INDEX_FILE = 'tm-script-manager-index-v1.json', INDEX_FILE_GZ = 'tm-script-manager-index-v2.json.gz', INDEX_SCHEMA = 2;
+  const INDEX_IDB_NAME = 'stmgr_index_db_v1', INDEX_IDB_STORE = 'index', INDEX_IDB_KEY = 'main';
   const jget = (k, d) => { try { const v = JSON.parse(LS.getItem(k)); return v ?? d; } catch { return d; } };
   const jset = (k, v) => { try { LS.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
   const uid = () => P.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
@@ -30,6 +31,7 @@
   const S = Object.assign({ scope: 'global', theme: 'follow', material: 'frosted', glassOpacity: 82, glassBlur: 14, ctl: 'native', open: {}, tools: false }, jget(K.st, {}));
   if (!['follow', 'device', 'light', 'dark'].includes(S.theme)) S.theme = 'follow';
   if (!['classic', 'frosted', 'liquid'].includes(S.material)) S.material = 'frosted';
+  if (!['idb', 'server'].includes(S.indexStore)) S.indexStore = 'idb';
   const storedOpacity = Number(S.glassOpacity), storedBlur = Number(S.glassBlur);
   S.glassOpacity = Math.max(10, Math.min(96, Number.isFinite(storedOpacity) ? storedOpacity : 82));
   S.glassBlur = Math.max(0, Math.min(24, Number.isFinite(storedBlur) ? storedBlur : 14));
@@ -1726,41 +1728,160 @@
     const path = String(url || ('user/files/' + INDEX_FILE)).replace(/^\/+/, '');
     return '/' + path;
   }
+  function _idbOpen() {
+    return new Promise((resolve, reject) => {
+      try {
+        if (!P.indexedDB) return reject(new Error('IndexedDB 不可用'));
+        const req = P.indexedDB.open(INDEX_IDB_NAME, 1);
+        req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(INDEX_IDB_STORE)) db.createObjectStore(INDEX_IDB_STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('IndexedDB 打开失败'));
+      } catch (e) { reject(e); }
+    });
+  }
+  async function _idbGet(key = INDEX_IDB_KEY) {
+    const db = await _idbOpen();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(INDEX_IDB_STORE, 'readonly');
+      const req = tx.objectStore(INDEX_IDB_STORE).get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => { try { db.close(); } catch {} };
+    });
+  }
+  async function _idbSet(val, key = INDEX_IDB_KEY) {
+    const db = await _idbOpen();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(INDEX_IDB_STORE, 'readwrite');
+      tx.objectStore(INDEX_IDB_STORE).put(val, key);
+      tx.oncomplete = () => { try { db.close(); } catch {} resolve(true); };
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  async function _idbDel(key = INDEX_IDB_KEY) {
+    const db = await _idbOpen();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(INDEX_IDB_STORE, 'readwrite');
+      tx.objectStore(INDEX_IDB_STORE).delete(key);
+      tx.oncomplete = () => { try { db.close(); } catch {} resolve(true); };
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  function encodeBase64Bytes(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return P.btoa(binary);
+  }
+  function encodeBase64Utf8(value) { return encodeBase64Bytes(new P.TextEncoder().encode(value)); }
+  async function _packIndexJson(str) {
+    const raw = new P.TextEncoder().encode(str);
+    if (typeof P.CompressionStream === 'function') {
+      try {
+        const cs = new P.CompressionStream('gzip');
+        const w = cs.writable.getWriter();
+        w.write(raw); w.close();
+        const buf = await new P.Response(cs.readable).arrayBuffer();
+        return { bytes: new Uint8Array(buf), gz: true };
+      } catch {}
+    }
+    return { bytes: raw, gz: false };
+  }
+  async function _unpackIndexResponse(res) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b && typeof P.DecompressionStream === 'function') {
+      const ds = new P.DecompressionStream('gzip');
+      const w = ds.writable.getWriter();
+      w.write(buf); w.close();
+      const text = await new P.Response(ds.readable).text();
+      return JSON.parse(text);
+    }
+    return JSON.parse(new P.TextDecoder().decode(buf));
+  }
+  function _normalizeDiskData(data) {
+    if (!data || typeof data !== 'object' || !data.scopes || typeof data.scopes !== 'object') return null;
+    if (data.schema !== INDEX_SCHEMA && data.schema !== 1) return null;
+    return { schema: INDEX_SCHEMA, scopes: data.scopes };
+  }
+  function _indexByteSize() {
+    try { return new P.TextEncoder().encode(JSON.stringify(indexDiskData)).length; } catch { return 0; }
+  }
+  async function _readIndexFromServer() {
+    const candidates = [...new Set([indexDiskUrl, '/user/files/' + INDEX_FILE_GZ, '/user/files/' + INDEX_FILE].filter(Boolean))];
+    for (const url of candidates) {
+      try {
+        const res = await indexFetcher()(indexFetchUrl(url), { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+        if (!res.ok) continue;
+        const raw = await _unpackIndexResponse(res);
+        const norm = _normalizeDiskData(raw);
+        if (norm) { indexDiskUrl = url; jset(K.indexUrl, url); return norm; }
+      } catch {}
+    }
+    return null;
+  }
   async function ensureIndexDiskLoaded() {
     if (indexDiskReady) return indexDiskData;
     if (indexDiskPromise) return indexDiskPromise;
     indexDiskPromise = (async () => {
-      const candidates = [...new Set([indexDiskUrl, '/user/files/' + INDEX_FILE].filter(Boolean))];
-      for (const url of candidates) {
-        try {
-          const res = await indexFetcher()(indexFetchUrl(url), { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
-          if (!res.ok) continue;
-          const data = await res.json();
-          if (data && data.schema === INDEX_SCHEMA && data.scopes && typeof data.scopes === 'object') {
-            indexDiskData = data; indexDiskUrl = url; jset(K.indexUrl, url); indexDiskStatus = '已读取持久化索引库';
+      try {
+        if (S.indexStore === 'idb') {
+          const idbRaw = await _idbGet().catch(() => null);
+          const idbData = _normalizeDiskData(idbRaw);
+          if (idbData) {
+            indexDiskData = idbData; indexDiskStatus = '已读取浏览器 IndexedDB 索引';
             indexDiskReady = true; return indexDiskData;
           }
-        } catch {}
-      }
+          // 首次切到 IndexedDB：若后端已有旧索引则顺手读一次，之后只写本地
+          const srv = await _readIndexFromServer();
+          if (srv) {
+            indexDiskData = srv; indexDiskStatus = '已从用户文件读取并就绪（待写入 IndexedDB）';
+            indexDiskReady = true; return indexDiskData;
+          }
+        } else {
+          const srv = await _readIndexFromServer();
+          if (srv) {
+            indexDiskData = srv; indexDiskStatus = '已读取用户文件索引';
+            indexDiskReady = true; return indexDiskData;
+          }
+          const idbRaw = await _idbGet().catch(() => null);
+          const idbData = _normalizeDiskData(idbRaw);
+          if (idbData) {
+            indexDiskData = idbData; indexDiskStatus = '已从 IndexedDB 读取并就绪（待写入用户文件）';
+            indexDiskReady = true; return indexDiskData;
+          }
+        }
+      } catch {}
       indexDiskData = { schema: INDEX_SCHEMA, scopes: {} }; indexDiskReady = true;
-      indexDiskStatus = '尚无磁盘索引，将在首次载入完成后创建';
+      indexDiskStatus = S.indexStore === 'idb' ? '尚无本地索引，将在首次载入完成后创建' : '尚无磁盘索引，将在首次载入完成后创建';
       return indexDiskData;
     })().finally(() => { indexDiskPromise = null; });
     return indexDiskPromise;
   }
-  function encodeBase64Utf8(value) {
-    const bytes = new P.TextEncoder().encode(value); let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return P.btoa(binary);
-  }
+  let _lastPackedBytes = 0;
   async function writeIndexDisk() {
     await ensureIndexDiskLoaded();
+    indexDiskData.schema = INDEX_SCHEMA;
+    // 剔除旧 schema v1 中冗余的 cores 字段，确保落盘始终为精简 v2
+    for (const k of Object.keys(indexDiskData.scopes || {})) {
+      const sc = indexDiskData.scopes[k];
+      if (sc && sc.cores) delete sc.cores;
+    }
     const body = JSON.stringify(indexDiskData);
-    const res = await apiPost('/api/files/upload', { name: INDEX_FILE, data: encodeBase64Utf8(body) });
+    if (S.indexStore === 'idb') {
+      await _idbSet(indexDiskData);
+      _lastPackedBytes = new P.TextEncoder().encode(body).length;
+      indexDiskStatus = `已保存到浏览器 IndexedDB（${(_lastPackedBytes / 1024).toFixed(1)} KB）`;
+      indexLastSaved = Date.now();
+      return true;
+    }
+    const packed = await _packIndexJson(body);
+    _lastPackedBytes = packed.bytes.length;
+    const fname = packed.gz ? INDEX_FILE_GZ : INDEX_FILE;
+    const res = await apiPost('/api/files/upload', { name: fname, data: encodeBase64Bytes(packed.bytes) });
     if (!res.ok) throw new Error(`索引文件写入失败（HTTP ${res.status}）`);
     const result = await res.json();
     if (result?.path) { indexDiskUrl = result.path; jset(K.indexUrl, result.path); }
-    indexDiskStatus = '已保存到用户文件'; indexLastSaved = Date.now();
+    indexDiskStatus = `已保存到用户文件（${packed.gz ? 'gzip ' : ''}${(_lastPackedBytes / 1024).toFixed(1)} KB）`;
+    indexLastSaved = Date.now();
     return true;
   }
   function scheduleIndexDiskWrite() {
@@ -1770,24 +1891,36 @@
     }, 900);
   }
   function serializePersistentIndex(index) {
+    // v2 紧凑数组格式：[id, rn, nn, folderId, rootIndex, itemIndex]；不再落盘可现场重算的 cores / 2-gram
     const records = [];
     for (const ref of index.byId.values()) {
       const live = treeIndex.get(ref.id); if (!live || live.isFolder) continue;
-      records.push({ id: ref.id, rn: ref.rn, nn: ref.nn, folderId: live.folder?.id || '', rootIndex: live.rootIndex, itemIndex: live.idx });
+      records.push([ref.id, ref.rn, ref.nn, live.folder?.id || '', live.rootIndex, live.idx]);
     }
-    const cores = [];
-    for (const meta of index.coreIndex.values()) cores.push({ key: meta.s, grams: [...meta.g.entries()], ids: meta.entries.map(e => e.id) });
-    return { schema: INDEX_SCHEMA, scope: S.scope, fingerprint: treeIndexFingerprint, savedAt: Date.now(), count: records.length, records, cores };
+    return { schema: INDEX_SCHEMA, scope: S.scope, fingerprint: treeIndexFingerprint, savedAt: Date.now(), count: records.length, records };
   }
   function restorePersistentNameIndex() {
     const record = indexDiskData?.scopes?.[S.scope];
-    if (!record || record.schema !== INDEX_SCHEMA || record.scope !== S.scope || record.fingerprint !== treeIndexFingerprint || !Array.isArray(record.records) || !Array.isArray(record.cores) || !Number.isInteger(record.count) || record.count !== record.records.length) return null;
-    const exactIndex = new Map(), coreIndex = new Map(), gramIndex = new Map(), byId = new Map(), coreMembers = new Set();
+    if (!record || (record.schema !== INDEX_SCHEMA && record.schema !== 1) || record.scope !== S.scope || record.fingerprint !== treeIndexFingerprint || !Array.isArray(record.records) || !Number.isInteger(record.count) || record.count !== record.records.length) return null;
+    const exactIndex = new Map(), coreIndex = new Map(), gramIndex = new Map(), byId = new Map();
     for (const rec of record.records) {
-      const loc = treeIndex.get(rec?.id);
-      if (!rec || !loc || loc.isFolder || rawName(loc.node) !== rec.rn || normName(loc.node.name) !== rec.nn || (loc.folder?.id || '') !== rec.folderId || loc.rootIndex !== rec.rootIndex || loc.idx !== rec.itemIndex) return null;
-      const ref = { id: rec.id, s: loc.node, f: loc.folder, list: loc.list, rn: rec.rn, nn: rec.nn };
-      byId.set(rec.id, ref); let arr = exactIndex.get(rec.rn); if (!arr) exactIndex.set(rec.rn, arr = []); arr.push(ref);
+      const isArr = Array.isArray(rec);
+      const id = isArr ? rec[0] : rec?.id;
+      const rn = isArr ? rec[1] : rec?.rn;
+      const nn = isArr ? rec[2] : rec?.nn;
+      const folderId = isArr ? (rec[3] || '') : (rec?.folderId || '');
+      const rootIndex = isArr ? rec[4] : rec?.rootIndex;
+      const itemIndex = isArr ? rec[5] : rec?.itemIndex;
+      const loc = treeIndex.get(id);
+      if (!rec || !loc || loc.isFolder || rawName(loc.node) !== rn || normName(loc.node.name) !== nn || (loc.folder?.id || '') !== folderId || loc.rootIndex !== rootIndex || loc.idx !== itemIndex) return null;
+      const ref = { id, s: loc.node, f: loc.folder, list: loc.list, rn, nn };
+      byId.set(id, ref);
+      let arr = exactIndex.get(rn); if (!arr) exactIndex.set(rn, arr = []); arr.push(ref);
+      if (nn && nn.length >= 2) {
+        let meta = coreIndex.get(nn);
+        if (!meta) coreIndex.set(nn, meta = { s: nn, g: bigrams(nn), entries: [] });
+        meta.entries.push(ref);
+      }
     }
     // 不只依赖树指纹：反向确认当前树里的每个有名称脚本都在持久化索引中，避免旧缓存漏收新节点。
     let liveNamedCount = 0;
@@ -1797,19 +1930,11 @@
       if (!byId.has(id)) return null;
     }
     if (byId.size !== record.count || liveNamedCount !== record.count) return null;
-    for (const core of record.cores) {
-      if (!core || typeof core.key !== 'string' || !Array.isArray(core.ids) || !Array.isArray(core.grams) || coreIndex.has(core.key)) return null;
-      const entries = core.ids.map(id => byId.get(id));
-      if (!entries.length || entries.some(x => !x || x.nn !== core.key) || new Set(core.ids).size !== core.ids.length) return null;
-      let grams; try { grams = new Map(core.grams); } catch { return null; }
-      if ([...grams].some(([g, v]) => typeof g !== 'string' || g.length !== 2 || !Number.isFinite(Number(v)))) return null;
-      const meta = { s: core.key, g: grams, entries }; coreIndex.set(core.key, meta);
-      for (const ref of entries) coreMembers.add(ref.id + '\u0000' + core.key);
-      for (const [gram] of meta.g) { let arr = gramIndex.get(gram); if (!arr) gramIndex.set(gram, arr = []); arr.push(meta); }
+    for (const meta of coreIndex.values()) for (const gram of meta.g.keys()) {
+      let arr = gramIndex.get(gram); if (!arr) gramIndex.set(gram, arr = []); arr.push(meta);
     }
-    for (const ref of byId.values()) if (ref.nn && ref.nn.length >= 2 && !coreMembers.has(ref.id + '\u0000' + ref.nn)) return null;
     importNameIndexCache = { epoch: importNameIndexEpoch, exactIndex, coreIndex, gramIndex, byId, fromDisk: true };
-    indexDiskStatus = '已复用当前范围的持久化 Map 索引';
+    indexDiskStatus = S.indexStore === 'idb' ? '已复用 IndexedDB 索引' : '已复用用户文件索引';
     return importNameIndexCache;
   }
   function persistCurrentNameIndex(index) {
@@ -1856,6 +1981,8 @@
       const remaining = Object.keys(indexDiskData.scopes || {}).length;
       if (remaining) {
         await writeIndexDisk();
+      } else if (S.indexStore === 'idb') {
+        await _idbDel().catch(() => {});
       } else if (indexDiskUrl) {
         const path = String(indexDiskUrl).replace(/^\//, '');
         const res = await apiPost('/api/files/delete', { path });
@@ -2013,11 +2140,52 @@
   }
   const importCandidateLabel = c => {
     const kind = c.matchKind === 'family' ? '格式 / 版本匹配' : c.matchKind === 'near' ? '名称相似' : '完全同名';
-    return `#${seq[c.id] || '?'} · ${c.s.name || '(未命名)'} · ${c.f ? '文件夹 ' + c.f.name : '根目录'} · ${kind}${Number.isFinite(c.score) && c.matchKind === 'near' ? ` ${Math.round(c.score * 100)}%` : ''}${c.codeSame ? ' · 代码完全一致' : Number.isFinite(c.codeScore) ? ` · 代码相似 ${Math.round(c.codeScore * 100)}%` : ''}`;
+    return `#${seq[c.id] || '?'} · ${c.s.name || '(未命名)'} · ${c.f ? c.f.name : '根目录'} · ${kind}${Number.isFinite(c.score) && c.matchKind === 'near' ? ` ${Math.round(c.score * 100)}%` : ''}${c.codeSame ? ' · 代码完全一致' : Number.isFinite(c.codeScore) ? ` · 代码相似 ${Math.round(c.codeScore * 100)}%` : ''}`;
   };
 
   function dlgImport(items, bad) {
-    const dest = h('select', { class: 'scrmgr-sel' }, [h('option', { value: '' }, '根目录'), ...trees.filter(t => t.type === 'folder').map(f => h('option', { value: f.id }, '文件夹 ' + f.name))]);
+    const makeFolderPicker = (folders, rootLabel) => {
+      let val = '', open = false;
+      const curSpan = h('span', { class: 'scrmgr-fp-cur' }, rootLabel);
+      const arrow = h('span', { class: 'scrmgr-fp-arr', 'aria-hidden': 'true' }, '▾');
+      const trig = h('button', { type: 'button', class: 'scrmgr-sel scrmgr-fp-btn', 'aria-expanded': 'false' }, [curSpan, arrow]);
+      const listEl = h('div', { class: 'scrmgr-fp-list', style: 'display:none' });
+      const wrap = h('div', { class: 'scrmgr-fp' }, [trig, listEl]);
+      Object.defineProperty(wrap, 'value', { get: () => val, set: v => { val = String(v || ''); syncUI(); } });
+      const setOpen = next => {
+        open = !!next;
+        listEl.style.display = open ? '' : 'none';
+        trig.setAttribute('aria-expanded', open ? 'true' : 'false');
+        arrow.textContent = open ? '▴' : '▾';
+      };
+      const items = [{ id: '', folder: null }, ...folders.map(f => ({ id: f.id, folder: f }))];
+      const rowEls = items.map(it => {
+        const isRoot = !it.folder;
+        const row = h('button', {
+          type: 'button',
+          class: 'scrmgr-fp-opt',
+          style: !isRoot && okColor(it.folder.color) ? `border-left:3px solid ${it.folder.color}` : '',
+          onclick: () => { val = it.id; syncUI(); setOpen(false); },
+        }, isRoot
+          ? [h('span', { class: 'scrmgr-fp-name' }, rootLabel)]
+          : [fIcon(it.folder), h('span', { class: 'scrmgr-fp-name' }, it.folder.name)]);
+        listEl.append(row);
+        return { id: it.id, row };
+      });
+      const syncUI = () => {
+        const hit = items.find(it => it.id === val) || items[0];
+        curSpan.replaceChildren();
+        if (!hit.folder) curSpan.append(D.createTextNode(rootLabel));
+        else curSpan.append(fIcon(hit.folder), h('span', { class: 'scrmgr-fp-name' }, hit.folder.name));
+        rowEls.forEach(({ id, row }) => row.classList.toggle('is-sel', id === hit.id));
+      };
+      trig.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setOpen(!open); });
+      syncUI();
+      return wrap;
+    };
+    const dest = (S.importFolderPicker || 'custom') === 'native'
+      ? h('select', { class: 'scrmgr-sel' }, [h('option', { value: '' }, '根目录'), ...trees.filter(t => t.type === 'folder').map(f => h('option', { value: f.id }, '文件夹 ' + f.name))])
+      : makeFolderPicker(trees.filter(t => t.type === 'folder'), '根目录');
     const pol = h('select', { class: 'scrmgr-sel' }, [['both', '保留两者（允许重复导入）'], ['skip', '跳过完全同名'], ['replaceAll', '覆盖匹配项（自动替换全部同名/同族）'], ['replace', '逐项处理重复（可选替换 / 跳过 / 保留）']].map(([v, t]) => h('option', { value: v }, t)));
     const placement = h('select', { class: 'scrmgr-sel' }, [['inPlace', '原位替换（保留原文件夹和位置）'], ['toDest', '删除旧项后导入到根目录下方']].map(([v, t]) => h('option', { value: v }, t)));
     const placementWrap = h('div', { style: 'display:none' }, [lbl('覆盖后的放置方式'), placement]);
@@ -2820,18 +2988,45 @@
   }
   function dlgIndexCache() {
     let status = indexDiskStatus, busy = false;
-    const state = h('div', { class: 'scrmgr-index-status' }, [
-      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '当前范围'), h('b', {}, ({ global: '全局', preset: '预设', character: '角色卡' })[S.scope])]),
-      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '持久化位置'), h('span', { class: 'scrmgr-index-value' }, 'SillyTavern 用户文件 / ' + INDEX_FILE)]),
-      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '状态'), h('span', { class: 'scrmgr-index-state' }, status)]),
-      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '当前脚本数'), h('b', {}, String(scriptCount))]),
-      h('div', { class: 'scrmgr-meta', style: 'margin-top:6px' }, '仅保存元数据，不含代码正文。'),
+    const locLabel = () => S.indexStore === 'idb' ? '浏览器 IndexedDB（本地 · 零后端上传）' : 'SillyTavern 用户文件 / ' + INDEX_FILE_GZ + '（gzip 精简）';
+    const sizeText = () => { const b = _lastPackedBytes || _indexByteSize(); return b ? (b / 1024).toFixed(1) + ' KB' : '—'; };
+    const locEl = h('span', { class: 'scrmgr-index-value' }, locLabel());
+    const sizeEl = h('b', {}, sizeText());
+    const modeSel = h('select', { class: 'scrmgr-sel', style: 'width:auto', onchange: async e => {
+      const next = e.target.value === 'server' ? 'server' : 'idb';
+      if (next === S.indexStore || busy) { modeSel.value = S.indexStore; return; }
+      busy = true;
+      S.indexStore = next; save();
+      locEl.textContent = locLabel();
+      update(next === 'idb' ? '正在迁移到浏览器 IndexedDB…' : '正在压缩并写入用户文件…');
+      try {
+        await ensureIndexDiskLoaded();
+        await writeIndexDisk();
+        sizeEl.textContent = sizeText();
+        update(indexDiskStatus);
+        toast(next === 'idb' ? '已切换至浏览器 IndexedDB' : '已切换至用户文件（gzip 精简）');
+      } catch (err) {
+        update(err.message || '迁移失败');
+        toast('切换存储失败：' + (err.message || err), true);
+      } finally { busy = false; }
+    } }, [
+      h('option', { value: 'idb' }, '浏览器 IndexedDB（推荐）'),
+      h('option', { value: 'server' }, '用户文件（后端 gzip）'),
     ]);
-    const update = v => { status = v; const n = state.querySelector('.scrmgr-index-state'); if (n) n.textContent = v; };
+    modeSel.value = S.indexStore;
+    const state = h('div', { class: 'scrmgr-index-status' }, [
+      h('label', { class: 'scrmgr-pk', style: 'margin-bottom:6px' }, [h('span', { style: 'flex:1' }, '存储位置'), modeSel]),
+      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '当前范围'), h('b', {}, ({ global: '全局', preset: '预设', character: '角色卡' })[S.scope])]),
+      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '持久化位置'), locEl]),
+      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '状态'), h('span', { class: 'scrmgr-index-state' }, status)]),
+      h('div', { class: 'scrmgr-index-line' }, [h('span', { class: 'scrmgr-meta' }, '当前脚本数 / 索引体积'), h('span', {}, [h('b', {}, String(scriptCount)), ' / ', sizeEl])]),
+      h('div', { class: 'scrmgr-meta', style: 'margin-top:6px' }, '仅保存精简名称元数据（不含代码与冗余 2-gram）；丢缓存也不会丢脚本，可随时自动重建。'),
+    ]);
+    const update = v => { status = v; const n = state.querySelector('.scrmgr-index-state'); if (n) n.textContent = v; sizeEl.textContent = sizeText(); };
     const ref = modal('持久化索引库', state, [
       { text: '关闭' },
       { text: '清除当前范围缓存', cls: 'dng', fn: async () => { if (busy) return false; busy = true; update('正在清除…'); try { await clearPersistentIndex(); update(indexDiskStatus); toast('当前范围索引缓存已清除'); } catch (e) { update(e.message || '清除失败'); toast('索引缓存清除失败', true); } finally { busy = false; } return false; } },
-      { text: '重建并保存', cls: 'pri', fn: async () => { if (busy) return false; busy = true; update('正在建立名称与相似度索引…'); try { await rebuildPersistentIndex(v => update(v)); update(indexDiskStatus); toast('索引库已重建并保存'); } catch (e) { update(e.message || '重建失败'); toast('索引库重建失败：' + (e.message || e), true); } finally { busy = false; } return false; } },
+      { text: '重建并保存', cls: 'pri', fn: async () => { if (busy) return false; busy = true; update('正在建立精简名称索引…'); try { await rebuildPersistentIndex(v => update(v)); update(indexDiskStatus); toast('索引库已重建并保存'); } catch (e) { update(e.message || '重建失败'); toast('索引库重建失败：' + (e.message || e), true); } finally { busy = false; } return false; } },
     ], { wide: true });
     ensureIndexDiskLoaded().then(() => { update(indexDiskData?.scopes?.[S.scope]?.fingerprint === treeIndexFingerprint ? '已找到可复用索引' : indexDiskStatus); }).catch(() => {});
     return ref;
@@ -3124,12 +3319,15 @@
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
       sw('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; applyTheme(); syncPref({ tabAccent: v }); }),
+      (() => { const fpSel = h('select', { class: 'scrmgr-sel', style: 'width:auto', onchange: e => { S.importFolderPicker = e.target.value; save(); syncPref({ importFolderPicker: S.importFolderPicker }); } }, [['custom', '主题面板（带图标）'], ['native', '原生下拉']].map(([v, t]) => h('option', { value: v }, t))); fpSel.value = S.importFolderPicker || 'custom'; return h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '导入位置选择器'), fpSel]); })(),
       sw('筛选状态：主面板与快捷面板互通', !!S.vmSync, v => { S.vmSync = v; if (v) S.vm.quick.filter = S.vm.main.filter; paintVm(); }),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgHighlight(); } }, '搜索高亮设置 ›'),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgVm('main'); } }, '列表视图 · 主面板 ›'),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px', onclick: () => { dlgQuickCfg(); } }, '快捷面板配置 ›'),
       lbl('悬浮球与入口'),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px', onclick: () => { dlgBall(); } }, '悬浮球设置 ›'),
+      lbl('索引缓存'),
+      h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px', onclick: () => { dlgIndexCache(); } }, '持久化索引存储设置 ›'),
     ]), [{ text: '完成', cls: 'pri' }]);
   }
   function updStuck() {
@@ -3563,6 +3761,15 @@
 .scrmgr-i{background:none;border:0;color:var(--scrmgr-fg);font-size:16px;padding:6px 8px;opacity:.85}
 .scrmgr-in,.scrmgr-ta,.scrmgr-sel{width:100%;padding:8px;border-radius:8px;border:1px solid var(--scrmgr-line);background:rgba(128,128,128,.12);color:var(--scrmgr-fg);font-size:16px;font-family:inherit}
 .scrmgr-sel option{background:var(--scrmgr-base);color:var(--scrmgr-fg)}
+.scrmgr-fp{position:relative;width:100%}
+.scrmgr-fp-btn{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;cursor:pointer}
+.scrmgr-fp-cur{display:flex;align-items:center;gap:7px;min-width:0;flex:1;overflow:hidden}
+.scrmgr-fp-arr{flex:none;opacity:.7;font-size:12px}
+.scrmgr-fp-list{margin-top:4px;max-height:240px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border:1px solid var(--scrmgr-line);border-radius:10px;background:var(--scrmgr-base);padding:4px;display:flex;flex-direction:column;gap:2px}
+.scrmgr-fp-opt{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-left:3px solid transparent;border-radius:8px;background:transparent;color:var(--scrmgr-fg);font-size:14px;font-family:inherit;text-align:left;cursor:pointer}
+.scrmgr-fp-opt:hover{background:color-mix(in srgb,var(--scrmgr-fg) 8%,transparent)}
+.scrmgr-fp-opt.is-sel{background:color-mix(in srgb,var(--scrmgr-acc,#E83E8C) 18%,transparent);font-weight:600}
+.scrmgr-fp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scrmgr-ta{min-height:90px;resize:vertical}.scrmgr-ta.s{min-height:56px}.scrmgr-ta.code{min-height:44dvh;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre}
 .scrmgr-list{flex:1;overflow:auto;border-top:1px solid var(--scrmgr-line);border-bottom:1px solid var(--scrmgr-line)}
 .scrmgr-row{display:flex;align-items:center;gap:6px;padding:7px 8px;border-bottom:1px solid rgba(128,128,128,.18);color:var(--scrmgr-fg)}
@@ -4928,6 +5135,7 @@
     if (typeof prefs.sticky === 'boolean' && !!S.sticky !== prefs.sticky) { S.sticky = prefs.sticky; needStuck = true; changed = true; }
     if (typeof prefs.stickyColor === 'boolean' && (S.stickyColor !== false) !== prefs.stickyColor) { S.stickyColor = prefs.stickyColor; needStuck = true; changed = true; }
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
+    if (['custom', 'native'].includes(prefs.importFolderPicker) && (S.importFolderPicker || 'custom') !== prefs.importFolderPicker) { S.importFolderPicker = prefs.importFolderPicker; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
     if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
 
@@ -4973,5 +5181,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.5）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.6）已加载');
 })();

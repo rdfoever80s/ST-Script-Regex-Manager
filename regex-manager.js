@@ -1731,7 +1731,48 @@
     try { inp.click(); } catch (e) { finish(); toast('无法打开文件选择器', true); }
   }
   function dlgImportPreview(items, bad) {
-    const dest = h('select', { class: 'rxmgr-sel' }, [h('option', { value: '' }, '根目录（未分组）'), ...trees.filter(t => t.type === 'folder').map(f => h('option', { value: f.id }, '分组 ' + f.name))]);
+    const makeFolderPicker = (folders, rootLabel) => {
+      let val = '', open = false;
+      const curSpan = h('span', { class: 'rxmgr-fp-cur' }, rootLabel);
+      const arrow = h('span', { class: 'rxmgr-fp-arr', 'aria-hidden': 'true' }, '▾');
+      const trig = h('button', { type: 'button', class: 'rxmgr-sel rxmgr-fp-btn', 'aria-expanded': 'false' }, [curSpan, arrow]);
+      const listEl = h('div', { class: 'rxmgr-fp-list', style: 'display:none' });
+      const wrap = h('div', { class: 'rxmgr-fp' }, [trig, listEl]);
+      Object.defineProperty(wrap, 'value', { get: () => val, set: v => { val = String(v || ''); syncUI(); } });
+      const setOpen = next => {
+        open = !!next;
+        listEl.style.display = open ? '' : 'none';
+        trig.setAttribute('aria-expanded', open ? 'true' : 'false');
+        arrow.textContent = open ? '▴' : '▾';
+      };
+      const items = [{ id: '', folder: null }, ...folders.map(f => ({ id: f.id, folder: f }))];
+      const rowEls = items.map(it => {
+        const isRoot = !it.folder;
+        const row = h('button', {
+          type: 'button',
+          class: 'rxmgr-fp-opt',
+          style: !isRoot && okColor(it.folder.color) ? `border-left:3px solid ${it.folder.color}` : '',
+          onclick: () => { val = it.id; syncUI(); setOpen(false); },
+        }, isRoot
+          ? [h('span', { class: 'rxmgr-fp-name' }, rootLabel)]
+          : [fIcon(it.folder), h('span', { class: 'rxmgr-fp-name' }, it.folder.name)]);
+        listEl.append(row);
+        return { id: it.id, row };
+      });
+      const syncUI = () => {
+        const hit = items.find(it => it.id === val) || items[0];
+        curSpan.replaceChildren();
+        if (!hit.folder) curSpan.append(D.createTextNode(rootLabel));
+        else curSpan.append(fIcon(hit.folder), h('span', { class: 'rxmgr-fp-name' }, hit.folder.name));
+        rowEls.forEach(({ id, row }) => row.classList.toggle('is-sel', id === hit.id));
+      };
+      trig.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setOpen(!open); });
+      syncUI();
+      return wrap;
+    };
+    const dest = (S.importFolderPicker || 'custom') === 'native'
+      ? h('select', { class: 'rxmgr-sel' }, [h('option', { value: '' }, '根目录（未分组）'), ...trees.filter(t => t.type === 'folder').map(f => h('option', { value: f.id }, '分组 ' + f.name))])
+      : makeFolderPicker(trees.filter(t => t.type === 'folder'), '根目录（未分组）');
     const enMode = h('select', { class: 'rxmgr-sel' }, [['off', '导入后全部禁用（推荐，安全）'], ['keep', '保留原启用状态'], ['all', '导入后全部启用']].map(([v, t]) => h('option', { value: v }, t)));
     const list = h('div', { class: 'rxmgr-vlist' }, items.slice(0, 80).map(r => {
       const km = KIND_META[regexKind(r)];
@@ -2779,6 +2820,7 @@
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgRxSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
       swRow('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; save(); applyTheme(); syncPref({ tabAccent: v }); }),
+      (() => { const fpSel = h('select', { class: 'rxmgr-sel', style: 'width:auto', onchange: e => { S.importFolderPicker = e.target.value; save(); syncPref({ importFolderPicker: S.importFolderPicker }); } }, [['custom', '主题面板（带图标）'], ['native', '原生下拉']].map(([v, t]) => h('option', { value: v }, t))); fpSel.value = S.importFolderPicker || 'custom'; return h('label', { class: 'rxmgr-pk' }, [h('span', { style: 'flex:1' }, '导入位置选择器'), fpSel]); })(),
       swRow('搜索匹配：正则名称', S.searchInName !== false, v => { if (!v && !S.searchInContent) { S.searchInContent = true; toast('至少保留一项搜索范围，已自动勾选「正则内容」'); } S.searchInName = v; save(); render(); renderQuick(); }),
       swRow('搜索匹配：正则内容（匹配 / 替换式）', !!S.searchInContent, v => { if (!v && S.searchInName === false) { S.searchInName = true; toast('至少保留一项搜索范围，已自动勾选「正则名称」'); } S.searchInContent = v; save(); render(); renderQuick(); }),
       (() => { const bfSel = h('select', { class: 'rxmgr-sel', style: 'width:auto', onchange: e => { S.beautyFilterMode = e.target.value; save(); } }, [['exit_on_all', '切到全部时退出仅美化'], ['stay_beauty', '仅美化内仅切开 / 关']].map(([v, t]) => h('option', { value: v }, t))); bfSel.value = S.beautyFilterMode === 'stay_beauty' ? 'stay_beauty' : 'exit_on_all'; return h('label', { class: 'rxmgr-pk' }, [h('span', { style: 'flex:1' }, '仅美化与状态筛选联动'), bfSel]); })(),
@@ -3710,6 +3752,15 @@
 .rxmgr-i{background:none;border:0;color:var(--rxmgr-fg);font-size:16px;padding:6px 8px;opacity:.85}
 .rxmgr-in,.rxmgr-ta,.rxmgr-sel{width:100%;padding:8px;border-radius:8px;border:1px solid var(--rxmgr-line);background:rgba(128,128,128,.12);color:var(--rxmgr-fg);font-size:16px;font-family:inherit}
 .rxmgr-sel option{background:var(--rxmgr-base);color:var(--rxmgr-fg)}
+.rxmgr-fp{position:relative;width:100%}
+.rxmgr-fp-btn{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;cursor:pointer}
+.rxmgr-fp-cur{display:flex;align-items:center;gap:7px;min-width:0;flex:1;overflow:hidden}
+.rxmgr-fp-arr{flex:none;opacity:.7;font-size:12px}
+.rxmgr-fp-list{margin-top:4px;max-height:240px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border:1px solid var(--rxmgr-line);border-radius:10px;background:var(--rxmgr-base);padding:4px;display:flex;flex-direction:column;gap:2px}
+.rxmgr-fp-opt{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-left:3px solid transparent;border-radius:8px;background:transparent;color:var(--rxmgr-fg);font-size:14px;font-family:inherit;text-align:left;cursor:pointer}
+.rxmgr-fp-opt:hover{background:color-mix(in srgb,var(--rxmgr-fg) 8%,transparent)}
+.rxmgr-fp-opt.is-sel{background:color-mix(in srgb,var(--rxmgr-acc,#E83E8C) 18%,transparent);font-weight:600}
+.rxmgr-fp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rxmgr-ta{min-height:90px;resize:vertical}.rxmgr-ta.s{min-height:56px}.rxmgr-ta.code{min-height:44dvh;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre}
 .rxmgr-list{flex:1;overflow:auto;border-top:1px solid var(--rxmgr-line);border-bottom:1px solid var(--rxmgr-line)}
 .rxmgr-row{display:flex;align-items:center;gap:6px;padding:7px 8px;border-bottom:1px solid rgba(128,128,128,.18);color:var(--rxmgr-fg)}
@@ -4362,6 +4413,7 @@
     if (typeof prefs.sticky === 'boolean' && !!S.sticky !== prefs.sticky) { S.sticky = prefs.sticky; needStuck = true; changed = true; }
     if (typeof prefs.stickyColor === 'boolean' && (S.stickyColor !== false) !== prefs.stickyColor) { S.stickyColor = prefs.stickyColor; needStuck = true; changed = true; }
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
+    if (['custom', 'native'].includes(prefs.importFolderPicker) && (S.importFolderPicker || 'custom') !== prefs.importFolderPicker) { S.importFolderPicker = prefs.importFolderPicker; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
     if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
 
@@ -4394,5 +4446,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.5.5 已加载');
+  rxLog('INFO', '正则管理器 v3.5.6 已加载');
 })();
