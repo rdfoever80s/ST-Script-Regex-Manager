@@ -2917,7 +2917,7 @@
     const diffuseReflectRow = h('div', { class: 'scrmgr-edge-reflect' }, [lbl('扩散光反射来源'), diffuseReflect]);
     const glass = h('div', { class: 'scrmgr-appearance' }, [lbl('玻璃不透明度'), h('div', { class: 'scrmgr-fl-rg' }, [opacityIn, opacityOut]), lbl('面板模糊程度'), h('div', { class: 'scrmgr-fl-rg' }, [blurIn, blurOut]), folderThemeRow, folderRowOpacityRow, edgeRow, edgeStyleRow, edgeReflectRow, diffuseReflectRow]);
     const themeHint = h('div', { class: 'scrmgr-meta', style: 'margin-top:-5px;margin-bottom:3px;line-height:1.6' });
-    const POSTER_DEFAULT = { theme: 'dark', material: 'frosted', glassOpacity: 74, glassBlur: 16, folderRowTheme: 'tint', folderArcVisible: true, glassEdge: true, glassEdgeStyle: 'full', ctl: 'capsule', sbFloat: true, sbStyle: 'wide' };
+    const POSTER_DEFAULT = { theme: 'dark', material: 'frosted', glassOpacity: 74, glassBlur: 16, folderRowTheme: 'tint', folderArcVisible: false, glassEdge: true, glassEdgeStyle: 'full', ctl: 'capsule', sbFloat: true, sbStyle: 'wide' };
     let posterTheme = !!S.posterTheme, activePreset = S.activePreset || (posterTheme ? 'builtin_poster' : '');
     const snapshotCfg = () => ({ posterTheme, borders: { ...borders }, theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value, sbFloat: posterTheme ? true : S.sbFloat, sbStyle: posterTheme ? 'wide' : S.sbStyle });
     const applyCfgToDraft = (cfg, isPoster = false) => {
@@ -3776,7 +3776,7 @@
 .scrmgr-pv.folder-arc-on .scrmgr-pv-row.fd{position:relative!important;border-left:3px solid transparent!important}
 .scrmgr-qprev.scrmgr-pv.folder-arc-on .scrmgr-pv-row.fd{border-left:3px solid var(--p-row-accent,var(--pacc))!important}
 .scrmgr-pv.folder-arc-off .scrmgr-pv-row.fd{border-left:0!important}
-.scrmgr-folder-arc-layer{position:absolute!important;inset:0;z-index:3!important;display:block;box-sizing:border-box!important;border:0!important;border-left:3px solid var(--scrmgr-row-accent,var(--p-row-accent,transparent))!important;border-radius:inherit!important;pointer-events:none!important}
+.scrmgr-folder-arc-layer{position:absolute!important;inset:0;z-index:3!important;display:block;box-sizing:border-box!important;border:0!important;border-left:3px solid var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)))!important;border-radius:inherit!important;pointer-events:none!important}
 :is(#scrmgr-root,#scrmgr-quick):not([data-material=classic]) .scrmgr-row.fd>.scrmgr-folder-arc-layer,.scrmgr-pv.edge-on.full .scrmgr-pv-row.fd>.scrmgr-folder-arc-layer{inset:-1px!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on]:is([data-glass-edge-style=corner],[data-glass-edge-style=diffuse]):not([data-material=classic]) .scrmgr-row.fd>.scrmgr-folder-arc-layer{inset:0!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-folder-arc=off] .scrmgr-folder-arc-layer,.scrmgr-pv.folder-arc-off .scrmgr-folder-arc-layer{display:none!important}
@@ -3866,6 +3866,9 @@
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-tab-track .scrmgr-tab{border-radius:999px!important;border:0!important;background:transparent!important;box-shadow:none!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-tab-track .scrmgr-tab.on{border:0!important;background:rgba(255,255,255,.16)!important;box-shadow:none!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] :is(.scrmgr-b,.scrmgr-ar2,.scrmgr-qic){border-radius:999px!important;border:1px solid rgba(255,255,255,.1)!important;background:rgba(255,255,255,.06)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-poster=on] :is(.scrmgr-b,.scrmgr-ar2,.scrmgr-qic):is(.on,.pri){background:color-mix(in srgb,var(--scrmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--scrmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--scrmgr-fg,#fff)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--scrmgr-acc) 22%,transparent),0 2px 10px color-mix(in srgb,var(--scrmgr-acc) 18%,transparent)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-b.dng{background:rgba(217,83,79,.22)!important;border-color:rgba(217,83,79,.55)!important;color:#ffb4b2!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-b.dirty{background:color-mix(in srgb,var(--scrmgr-acc) 36%,rgba(255,255,255,.12))!important;border-color:var(--scrmgr-acc)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-row{border-radius:14px!important;background:rgba(255,255,255,.045)!important;border:1px solid rgba(255,255,255,.07)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-row.fd:not(.off):not(.din){background:color-mix(in srgb,var(--scrmgr-row-accent,var(--scrmgr-acc)) 22%,rgba(30,32,38,.72))!important;border-color:color-mix(in srgb,var(--scrmgr-row-accent,var(--scrmgr-acc)) 24%,rgba(255,255,255,.09))!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-row.fd.off:not(.din){background:color-mix(in srgb,var(--scrmgr-row-accent,var(--scrmgr-acc)) 9%,rgba(26,28,34,.62))!important}
@@ -4727,5 +4730,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.2.0）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.2.1）已加载');
 })();

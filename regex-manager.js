@@ -3353,7 +3353,7 @@
 .rxmgr-pv.folder-arc-on .rxmgr-pv-row.fd{position:relative!important;border-left:3px solid transparent!important}
 .rxmgr-qprev.rxmgr-pv.folder-arc-on .rxmgr-pv-row.fd{border-left:3px solid var(--p-row-accent,var(--pacc))!important}
 .rxmgr-pv.folder-arc-off .rxmgr-pv-row.fd{border-left:0!important}
-.rxmgr-folder-arc-layer{position:absolute!important;inset:0;z-index:3!important;display:block;box-sizing:border-box!important;border:0!important;border-left:3px solid var(--rxmgr-row-accent,var(--p-row-accent,transparent))!important;border-radius:inherit!important;pointer-events:none!important}
+.rxmgr-folder-arc-layer{position:absolute!important;inset:0;z-index:3!important;display:block;box-sizing:border-box!important;border:0!important;border-left:3px solid var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)))!important;border-radius:inherit!important;pointer-events:none!important}
 :is(#rxmgr-root,#rxmgr-quick):not([data-material=classic]) .rxmgr-row.fd>.rxmgr-folder-arc-layer,.rxmgr-pv.edge-on.full .rxmgr-pv-row.fd>.rxmgr-folder-arc-layer{inset:-1px!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on]:is([data-glass-edge-style=corner],[data-glass-edge-style=diffuse]):not([data-material=classic]) .rxmgr-row.fd>.rxmgr-folder-arc-layer{inset:0!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-folder-arc=off] .rxmgr-folder-arc-layer,.rxmgr-pv.folder-arc-off .rxmgr-folder-arc-layer{display:none!important}
@@ -3443,6 +3443,9 @@
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-tab-track .rxmgr-tab{border-radius:999px!important;border:0!important;background:transparent!important;box-shadow:none!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-tab-track .rxmgr-tab.on{border:0!important;background:rgba(255,255,255,.16)!important;box-shadow:none!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] :is(.rxmgr-b,.rxmgr-ar2,.rxmgr-qic){border-radius:999px!important;border:1px solid rgba(255,255,255,.1)!important;background:rgba(255,255,255,.06)!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-poster=on] :is(.rxmgr-b,.rxmgr-ar2,.rxmgr-qic):is(.on,.pri){background:color-mix(in srgb,var(--rxmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--rxmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--rxmgr-fg,#fff)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--rxmgr-acc) 22%,transparent),0 2px 10px color-mix(in srgb,var(--rxmgr-acc) 18%,transparent)!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-b.dng{background:rgba(217,83,79,.22)!important;border-color:rgba(217,83,79,.55)!important;color:#ffb4b2!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-b.dirty{background:color-mix(in srgb,var(--rxmgr-acc) 36%,rgba(255,255,255,.12))!important;border-color:var(--rxmgr-acc)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-row{border-radius:14px!important;background:rgba(255,255,255,.045)!important;border:1px solid rgba(255,255,255,.07)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-row.fd:not(.off):not(.din){background:color-mix(in srgb,var(--rxmgr-row-accent,var(--rxmgr-acc)) 22%,rgba(30,32,38,.72))!important;border-color:color-mix(in srgb,var(--rxmgr-row-accent,var(--rxmgr-acc)) 24%,rgba(255,255,255,.09))!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-row.fd.off:not(.din){background:color-mix(in srgb,var(--rxmgr-row-accent,var(--rxmgr-acc)) 9%,rgba(26,28,34,.62))!important}
@@ -3674,5 +3677,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  console.log('[正则管理器] v3.2.0 已加载');
+  console.log('[正则管理器] v3.2.1 已加载');
 })();

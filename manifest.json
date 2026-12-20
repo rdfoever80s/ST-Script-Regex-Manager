@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "完整无损合并脚本管理器 v2.66.19 与正则管理器 v1.3.0：清零全部 null 文本、补齐吸顶色弧与文件夹开关跟随选色、三个预览窗全部切换为脚本管理器同款 morph() 无闪屏原地更新 + rxMountScaled() 真机等比缩放。"
 }
