@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.3.1 */
+/* ST-Script-Regex-Manager v3.3.2 */
 import './script-manager.js';
 import './regex-manager.js';
 

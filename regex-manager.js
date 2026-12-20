@@ -670,7 +670,7 @@
   function syncBaiBaiGroups() {
     const existing = trees.filter(n => n.type === 'folder');
     const bb = readBaiBaiGroups(baseScope, baseOwner, existing);
-    if (!bb || !bb.length) return toast('当前范围未在柏宝箱中找到对应分组（全局/预设/角色卡）', true, 3600);
+    if (bb === null) return toast('当前范围未在柏宝箱中找到对应分组（全局/预设/角色卡）', true, 3600);
     const allItems = flatNodes(trees);
     const byId = new Map(allItems.map(r => [r.id, r]));
     const used = new Set();
@@ -691,15 +691,8 @@
         scripts: kids,
       });
     }
-    const bbIds = new Set(bb.map(f => f.id));
-    let keptLocal = 0;
-    for (const lf of existing) {
-      if (lf.id === DEFAULT_GROUP_ID || bbIds.has(lf.id)) continue;
-      const lKids = (lf.scripts || []).map(x => byId.get(x.id)).filter(x => x && !used.has(x.id));
-      lKids.forEach(x => used.add(x.id));
-      next.push({ type: 'folder', id: lf.id, name: lf.name, icon: lf.icon || undefined, color: lf.color || undefined, enabled: lf.enabled !== false, scripts: lKids });
-      keptLocal++;
-    }
+    const keptLocal = 0;
+    // 以柏宝箱当前分组为准：在柏宝箱里已删掉的分组不再复活
     for (const r of allItems) if (!used.has(r.id)) next.push(r);
     trees = ensureDefaultGroup(next);
     saveFolderLayout(trees, baseScope, baseOwner);
@@ -733,19 +726,15 @@
       let needWriteBack = false;
       if (S.syncBaiBai !== false && hasBaiBai()) {
         const bbFolders = readBaiBaiGroups(sc, ow, savedFolders);
-        if (bbFolders && bbFolders.length) {
-          const bbIds = new Set(bbFolders.map(f => f.id));
-          const merged = [...bbFolders];
-          // 保留尚未写入柏宝箱的本地自定义分组（默认分组除外，ensureDefaultGroup 会补上）
-          for (const lf of savedFolders) {
-            if (lf.id && lf.id !== DEFAULT_GROUP_ID && !bbIds.has(lf.id)) {
-              merged.push(lf);
-              needWriteBack = true;
-            }
-          }
-          savedFolders = merged;
+        if (bbFolders !== null) {
+          // 柏宝箱是唯一真源：直接以柏宝箱当前分组为准（继承本地图标/配色）；
+          // 在柏宝箱/酒馆里删除的文件夹绝不会复活或被反向写回！
+          savedFolders = bbFolders;
+          const store = getFolderStore();
+          store[folderStoreKey(sc, ow)] = bbFolders;
+          jset(K.folders, store);
         } else if (savedFolders.some(f => f.id && f.id !== DEFAULT_GROUP_ID)) {
-          // 柏宝箱里当前范围还没有分组，而本地已有自定义分组 -> 自动推过去初始化
+          // 柏宝箱尚未为当前范围建立分组桶，首次用本地分组初始化
           needWriteBack = true;
         }
       }
@@ -3811,5 +3800,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  console.log('[正则管理器] v3.3.1 已加载');
+  console.log('[正则管理器] v3.3.2 已加载');
 })();
