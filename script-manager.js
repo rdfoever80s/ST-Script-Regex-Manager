@@ -2140,52 +2140,11 @@
   }
   const importCandidateLabel = c => {
     const kind = c.matchKind === 'family' ? '格式 / 版本匹配' : c.matchKind === 'near' ? '名称相似' : '完全同名';
-    return `#${seq[c.id] || '?'} · ${c.s.name || '(未命名)'} · ${c.f ? c.f.name : '根目录'} · ${kind}${Number.isFinite(c.score) && c.matchKind === 'near' ? ` ${Math.round(c.score * 100)}%` : ''}${c.codeSame ? ' · 代码完全一致' : Number.isFinite(c.codeScore) ? ` · 代码相似 ${Math.round(c.codeScore * 100)}%` : ''}`;
+    return `#${seq[c.id] || '?'} · ${c.s.name || '(未命名)'} · ${c.f ? '文件夹 ' + c.f.name : '根目录'} · ${kind}${Number.isFinite(c.score) && c.matchKind === 'near' ? ` ${Math.round(c.score * 100)}%` : ''}${c.codeSame ? ' · 代码完全一致' : Number.isFinite(c.codeScore) ? ` · 代码相似 ${Math.round(c.codeScore * 100)}%` : ''}`;
   };
 
   function dlgImport(items, bad) {
-    const makeFolderPicker = (folders, rootLabel) => {
-      let val = '', open = false;
-      const curSpan = h('span', { class: 'scrmgr-fp-cur' }, rootLabel);
-      const arrow = h('span', { class: 'scrmgr-fp-arr', 'aria-hidden': 'true' }, '▾');
-      const trig = h('button', { type: 'button', class: 'scrmgr-sel scrmgr-fp-btn', 'aria-expanded': 'false' }, [curSpan, arrow]);
-      const listEl = h('div', { class: 'scrmgr-fp-list', style: 'display:none' });
-      const wrap = h('div', { class: 'scrmgr-fp' }, [trig, listEl]);
-      Object.defineProperty(wrap, 'value', { get: () => val, set: v => { val = String(v || ''); syncUI(); } });
-      const setOpen = next => {
-        open = !!next;
-        listEl.style.display = open ? '' : 'none';
-        trig.setAttribute('aria-expanded', open ? 'true' : 'false');
-        arrow.textContent = open ? '▴' : '▾';
-      };
-      const items = [{ id: '', folder: null }, ...folders.map(f => ({ id: f.id, folder: f }))];
-      const rowEls = items.map(it => {
-        const isRoot = !it.folder;
-        const row = h('button', {
-          type: 'button',
-          class: 'scrmgr-fp-opt',
-          style: !isRoot && okColor(it.folder.color) ? `border-left:3px solid ${it.folder.color}` : '',
-          onclick: () => { val = it.id; syncUI(); setOpen(false); },
-        }, isRoot
-          ? [h('span', { class: 'scrmgr-fp-name' }, rootLabel)]
-          : [fIcon(it.folder), h('span', { class: 'scrmgr-fp-name' }, it.folder.name)]);
-        listEl.append(row);
-        return { id: it.id, row };
-      });
-      const syncUI = () => {
-        const hit = items.find(it => it.id === val) || items[0];
-        curSpan.replaceChildren();
-        if (!hit.folder) curSpan.append(D.createTextNode(rootLabel));
-        else curSpan.append(fIcon(hit.folder), h('span', { class: 'scrmgr-fp-name' }, hit.folder.name));
-        rowEls.forEach(({ id, row }) => row.classList.toggle('is-sel', id === hit.id));
-      };
-      trig.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setOpen(!open); });
-      syncUI();
-      return wrap;
-    };
-    const dest = (S.importFolderPicker || 'custom') === 'native'
-      ? h('select', { class: 'scrmgr-sel' }, [h('option', { value: '' }, '根目录'), ...trees.filter(t => t.type === 'folder').map(f => h('option', { value: f.id }, '文件夹 ' + f.name))])
-      : makeFolderPicker(trees.filter(t => t.type === 'folder'), '根目录');
+    const dest = h('select', { class: 'scrmgr-sel' }, [h('option', { value: '' }, '根目录'), ...trees.filter(t => t.type === 'folder').map(f => h('option', { value: f.id }, '文件夹 ' + f.name))]);
     const pol = h('select', { class: 'scrmgr-sel' }, [['both', '保留两者（允许重复导入）'], ['skip', '跳过完全同名'], ['replaceAll', '覆盖匹配项（自动替换全部同名/同族）'], ['replace', '逐项处理重复（可选替换 / 跳过 / 保留）']].map(([v, t]) => h('option', { value: v }, t)));
     const placement = h('select', { class: 'scrmgr-sel' }, [['inPlace', '原位替换（保留原文件夹和位置）'], ['toDest', '删除旧项后导入到根目录下方']].map(([v, t]) => h('option', { value: v }, t)));
     const placementWrap = h('div', { style: 'display:none' }, [lbl('覆盖后的放置方式'), placement]);
@@ -3319,7 +3278,6 @@
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
       sw('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; applyTheme(); syncPref({ tabAccent: v }); }),
-      (() => { const fpSel = h('select', { class: 'scrmgr-sel', style: 'width:auto', onchange: e => { S.importFolderPicker = e.target.value; save(); syncPref({ importFolderPicker: S.importFolderPicker }); } }, [['custom', '主题面板（带图标）'], ['native', '原生下拉']].map(([v, t]) => h('option', { value: v }, t))); fpSel.value = S.importFolderPicker || 'custom'; return h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '导入位置选择器'), fpSel]); })(),
       sw('筛选状态：主面板与快捷面板互通', !!S.vmSync, v => { S.vmSync = v; if (v) S.vm.quick.filter = S.vm.main.filter; paintVm(); }),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgHighlight(); } }, '搜索高亮设置 ›'),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgVm('main'); } }, '列表视图 · 主面板 ›'),
@@ -3761,15 +3719,6 @@
 .scrmgr-i{background:none;border:0;color:var(--scrmgr-fg);font-size:16px;padding:6px 8px;opacity:.85}
 .scrmgr-in,.scrmgr-ta,.scrmgr-sel{width:100%;padding:8px;border-radius:8px;border:1px solid var(--scrmgr-line);background:rgba(128,128,128,.12);color:var(--scrmgr-fg);font-size:16px;font-family:inherit}
 .scrmgr-sel option{background:var(--scrmgr-base);color:var(--scrmgr-fg)}
-.scrmgr-fp{position:relative;width:100%}
-.scrmgr-fp-btn{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;cursor:pointer}
-.scrmgr-fp-cur{display:flex;align-items:center;gap:7px;min-width:0;flex:1;overflow:hidden}
-.scrmgr-fp-arr{flex:none;opacity:.7;font-size:12px}
-.scrmgr-fp-list{margin-top:4px;max-height:240px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border:1px solid var(--scrmgr-line);border-radius:10px;background:var(--scrmgr-base);padding:4px;display:flex;flex-direction:column;gap:2px}
-.scrmgr-fp-opt{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-left:3px solid transparent;border-radius:8px;background:transparent;color:var(--scrmgr-fg);font-size:14px;font-family:inherit;text-align:left;cursor:pointer}
-.scrmgr-fp-opt:hover{background:color-mix(in srgb,var(--scrmgr-fg) 8%,transparent)}
-.scrmgr-fp-opt.is-sel{background:color-mix(in srgb,var(--scrmgr-acc,#E83E8C) 18%,transparent);font-weight:600}
-.scrmgr-fp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scrmgr-ta{min-height:90px;resize:vertical}.scrmgr-ta.s{min-height:56px}.scrmgr-ta.code{min-height:44dvh;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre}
 .scrmgr-list{flex:1;overflow:auto;border-top:1px solid var(--scrmgr-line);border-bottom:1px solid var(--scrmgr-line)}
 .scrmgr-row{display:flex;align-items:center;gap:6px;padding:7px 8px;border-bottom:1px solid rgba(128,128,128,.18);color:var(--scrmgr-fg)}
@@ -5135,7 +5084,6 @@
     if (typeof prefs.sticky === 'boolean' && !!S.sticky !== prefs.sticky) { S.sticky = prefs.sticky; needStuck = true; changed = true; }
     if (typeof prefs.stickyColor === 'boolean' && (S.stickyColor !== false) !== prefs.stickyColor) { S.stickyColor = prefs.stickyColor; needStuck = true; changed = true; }
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
-    if (['custom', 'native'].includes(prefs.importFolderPicker) && (S.importFolderPicker || 'custom') !== prefs.importFolderPicker) { S.importFolderPicker = prefs.importFolderPicker; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
     if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
 

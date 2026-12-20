@@ -68,7 +68,6 @@ import './regex-manager.js';
     if (!raw || typeof raw !== 'object') return out;
     SHARED_PREF_BOOL_KEYS.forEach(k => { if (typeof raw[k] === 'boolean') out[k] = raw[k]; });
     if (['follow', 'on', 'off'].includes(raw.stickyArc)) out.stickyArc = raw.stickyArc;
-    if (['custom', 'native'].includes(raw.importFolderPicker)) out.importFolderPicker = raw.importFolderPicker;
     return out;
   };
   const getSharedPrefs = () => {
