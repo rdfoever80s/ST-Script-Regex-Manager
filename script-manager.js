@@ -3090,6 +3090,7 @@
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgToolExternal(); } }, '自定义工具按钮外显 ›'),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
+      sw('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; applyTheme(); syncPref({ tabAccent: v }); }),
       sw('筛选状态：主面板与快捷面板互通', !!S.vmSync, v => { S.vmSync = v; if (v) S.vm.quick.filter = S.vm.main.filter; paintVm(); }),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgHighlight(); } }, '搜索高亮设置 ›'),
       h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgVm('main'); } }, '列表视图 · 主面板 ›'),
@@ -3147,6 +3148,7 @@
       r.dataset.folderArc = arc === 'on' || (arc === 'follow' && S.folderArcVisible !== false) ? 'on' : 'off';
       const sw = r === el.quick ? S.quickSw || 'follow' : 'follow';
       r.dataset.swColor = sw === 'on' || (sw === 'follow' && S.swColor !== false) ? 'on' : 'off';
+      r.dataset.tabAccent = S.tabAccent !== false ? 'on' : 'off';
       r.style.setProperty('--scrmgr-folder-solid-opacity', `${S.folderRowOpacity ?? 76}%`);
       r.style.setProperty('--scrmgr-folder-solid-off-opacity', `${Math.round((S.folderRowOpacity ?? 76) * .36)}%`);
       r.dataset.poster = S.posterTheme ? 'on' : 'off';
@@ -3193,6 +3195,7 @@
       folderArcVisible: S.folderArcVisible !== false,
       quickArc: S.quickArc || 'follow',
       swColor: S.swColor !== false,
+      tabAccent: S.tabAccent !== false,
       quickSw: S.quickSw || 'follow',
       folderRowOpacity: S.folderRowOpacity ?? 76,
       posterTheme: !!S.posterTheme,
@@ -3924,6 +3927,12 @@
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-tabs{gap:4px}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-tab-track .scrmgr-tab{border-radius:999px!important;border:0!important;background:transparent!important;box-shadow:none!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-tab-track .scrmgr-tab.on{border:0!important;background:rgba(255,255,255,.16)!important;box-shadow:none!important}
+/* 范围标签选中强调色（全局 / 预设 / 角色卡，随当前主题 --scrmgr-acc 自适应；关闭时保留 v2.66.19 原样） */
+:is(#scrmgr-root,#scrmgr-quick)[data-tab-accent=on] .scrmgr-tab.on,
+:is(#scrmgr-root,#scrmgr-quick)[data-tab-accent=on][data-poster=on] .scrmgr-tab-track .scrmgr-tab.on{background:color-mix(in srgb,var(--scrmgr-acc) 28%,transparent)!important;border:1px solid color-mix(in srgb,var(--scrmgr-acc) 68%,transparent)!important;color:var(--scrmgr-fg)!important;font-weight:700!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 1px 6px color-mix(in srgb,var(--scrmgr-acc) 24%,transparent)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-tab-accent=on][data-mode=light] .scrmgr-tab.on,
+:is(#scrmgr-root,#scrmgr-quick)[data-tab-accent=on][data-mode=light] .scrmgr-tab-track .scrmgr-tab.on{background:color-mix(in srgb,var(--scrmgr-acc) 22%,rgba(255,255,255,.55))!important;border:1px solid color-mix(in srgb,var(--scrmgr-acc) 72%,transparent)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-tab-accent=on][data-poster=on] .scrmgr-tab.on{background:color-mix(in srgb,var(--scrmgr-acc) 26%,rgba(255,255,255,.10))!important;border:1px solid color-mix(in srgb,var(--scrmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--scrmgr-fg,#fff)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] :is(.scrmgr-b,.scrmgr-ar2,.scrmgr-qic){border-radius:999px!important;border:1px solid rgba(255,255,255,.1)!important;background:rgba(255,255,255,.06)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] :is(.scrmgr-b,.scrmgr-ar2,.scrmgr-qic):is(.on,.pri){background:color-mix(in srgb,var(--scrmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--scrmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--scrmgr-fg,#fff)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--scrmgr-acc) 22%,transparent),0 2px 10px color-mix(in srgb,var(--scrmgr-acc) 18%,transparent)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-poster=on] .scrmgr-b.dng{background:rgba(217,83,79,.22)!important;border-color:rgba(217,83,79,.55)!important;color:#ffb4b2!important}
@@ -4748,6 +4757,7 @@
     if (typeof prefs.stickyColor === 'boolean' && (S.stickyColor !== false) !== prefs.stickyColor) { S.stickyColor = prefs.stickyColor; needStuck = true; changed = true; }
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
+    if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
     if (typeof prefs.accordion === 'boolean' && !!S.accordion !== prefs.accordion) {
       S.accordion = prefs.accordion;
       if (prefs.accordion) { const first = Object.keys(S.open).find(k => S.open[k]); S.open = first ? { [first]: true } : {}; }
@@ -4789,5 +4799,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.3.9）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.4.1）已加载');
 })();

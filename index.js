@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.3.9 */
+/* ST-Script-Regex-Manager v3.4.1 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -62,7 +62,7 @@ import './regex-manager.js';
   }
 
   const SHARED_PREFS_KEY = 'stmgr_shared_prefs_v1';
-  const SHARED_PREF_BOOL_KEYS = ['sticky', 'stickyColor', 'swColor', 'accordion', 'btnDrag'];
+  const SHARED_PREF_BOOL_KEYS = ['sticky', 'stickyColor', 'swColor', 'accordion', 'btnDrag', 'tabAccent'];
   const normSharedPrefs = raw => {
     const out = {};
     if (!raw || typeof raw !== 'object') return out;
@@ -284,7 +284,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.3.9</b>
+        <b>脚本 &amp; 正则管理器 v3.4.1</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -339,5 +339,5 @@ import './regex-manager.js';
       _mountTimer = 0;
     }
   }, 2000);
-  console.log('[脚本&正则管理器] v3.3.9 已加载');
+  console.log('[脚本&正则管理器] v3.4.1 已加载');
 })();

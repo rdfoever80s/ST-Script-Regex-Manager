@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.3.9",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.9：修复切换面板时 liftRoot() 反复拔插含毛玻璃图层的 Popover DOM 导致手机端掉帧卡顿；柏宝箱分组写入后在收起面板/同步/生成结束时安全发送 SETTINGS_UPDATED 通知酒馆刷新原生正则与柏宝箱界面（不触发 reloadCurrentChat）。"
+  "version": "3.4.1",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.4.1：新增双端共通偏好「范围标签选中强调色」（全局 / 预设 / 角色卡），开启后自适应跟随当前主题主色（兼容柔雾暗墨、毛玻璃、液态玻璃与经典浅深主题），关闭则保留 v2.66.19 原样样式。"
 }

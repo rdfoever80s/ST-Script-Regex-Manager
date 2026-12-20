@@ -329,6 +329,40 @@
   const pendingSwitchQueue = new Map(); // `${sc}|${ow}|${id}` -> { id, checked, scope, owner, name }
   let pendingBbWrite = null; // { sc, ow }
   let nativeRegexDirty = false;
+  let _chatReloadTimer = 0;
+  let _chatReloadPending = false;
+  function scheduleChatReload(reason = '', immediate = false) {
+    if (isGen()) {
+      _chatReloadPending = true;
+      watchForIdle();
+      rxLog('WARN', `【聊天生成中】已延后刷新聊天 (${reason})`);
+      return false;
+    }
+    const run = async () => {
+      _chatReloadTimer = 0;
+      if (isGen()) { _chatReloadPending = true; watchForIdle(); return; }
+      _chatReloadPending = false;
+      try {
+        const ctx = _getStCtx();
+        const hasReload = typeof ctx?.reloadCurrentChat === 'function';
+        const hasEmit = typeof ctx?.eventSource?.emit === 'function';
+        const ev = ctx?.eventTypes?.SETTINGS_UPDATED || ctx?.event_types?.SETTINGS_UPDATED;
+        if (hasEmit && ev) ctx.eventSource.emit(ev);
+        if (hasReload) {
+          await ctx.reloadCurrentChat();
+          rxLog('INFO', `已触发酒馆刷新聊天 (${reason})`, { hasReload: true });
+        } else {
+          rxLog('WARN', `未找到 ctx.reloadCurrentChat (${reason})`, { hasReload: false });
+        }
+      } catch (e) {
+        rxLog('WARN', `刷新聊天失败 (${reason})`, String(e?.message || e));
+      }
+    };
+    if (_chatReloadTimer) { clearTimeout(_chatReloadTimer); _chatReloadTimer = 0; }
+    if (immediate) { run(); return true; }
+    _chatReloadTimer = setTimeout(run, 180);
+    return true;
+  }
   function notifyNativeRegexPanel(reason = '') {
     if (!nativeRegexDirty) return false;
     if (isGen()) return false;
@@ -336,15 +370,11 @@
       const ctx = _getStCtx();
       const es = ctx?.eventSource;
       const ev = ctx?.eventTypes?.SETTINGS_UPDATED || ctx?.event_types?.SETTINGS_UPDATED;
-      if (es?.emit && ev) {
-        es.emit(ev);
-        nativeRegexDirty = false;
-        rxLog('INFO', `已通知酒馆刷新设置/柏宝箱面板 (${reason || 'SETTINGS_UPDATED'})`);
-        return true;
-      }
-      // 兜底：若事件不可用，仍清空脏标记避免反复触发
+      const hasReload = typeof ctx?.reloadCurrentChat === 'function';
+      if (es?.emit && ev) es.emit(ev);
       nativeRegexDirty = false;
-      rxLog('WARN', '未找到酒馆 SETTINGS_UPDATED 事件，跳过面板刷新通知');
+      rxLog('INFO', `已通知酒馆刷新设置/柏宝箱面板 (${reason || 'SETTINGS_UPDATED'})`, { hasReload, hasEmit: !!(es?.emit && ev) });
+      return true;
     } catch (e) {
       rxLog('WARN', '通知酒馆刷新面板失败', String(e?.message || e));
     }
@@ -387,11 +417,12 @@
   function stopIdleWatch() {
     if (idlePollTimer) { clearInterval(idlePollTimer); idlePollTimer = 0; }
     if (genFlushTimer) { clearTimeout(genFlushTimer); genFlushTimer = 0; }
+    if (_chatReloadTimer) { clearTimeout(_chatReloadTimer); _chatReloadTimer = 0; }
   }
   function watchForIdle() {
     if (idlePollTimer) return;
     idlePollTimer = setInterval(() => {
-      if (!pendingSwitchQueue.size && !pendingBbWrite) { stopIdleWatch(); return; }
+      if (!pendingSwitchQueue.size && !pendingBbWrite && !_chatReloadPending) { stopIdleWatch(); return; }
       if (!isGen()) { stopIdleWatch(); flushDeferredWrites(); }
     }, 700);
   }
@@ -442,8 +473,10 @@
         bbSynced = !!res.ok && res.reason === 'written';
       }
     }
-    if (!pendingSwitchQueue.size && !pendingBbWrite) stopIdleWatch();
+    if (_chatReloadPending && !isGen()) scheduleChatReload('gen_end', true);
+    if (!pendingSwitchQueue.size && !pendingBbWrite && !_chatReloadPending) stopIdleWatch();
     syncDirtyUI();
+    if (appliedSw > 0) scheduleChatReload('gen_end_switch', true);
     if (appliedSw > 0 || bbSynced) {
       const parts = [];
       if (appliedSw > 0) parts.push(`已应用 ${appliedSw} 项正则开关`);
@@ -1162,6 +1195,7 @@
           }
         }
         syncDirtyUI();
+        scheduleChatReload('toggle_regex');
         toast(`✓ 已实时${checked ? '启用' : '禁用'}${isBeauty(node) ? '美化' : '隐藏规则'}`);
       } catch (e) {
         toast('实时切换失败：' + (e?.message || e), true, 4000);
@@ -1217,6 +1251,7 @@
         baseRawSig = rawRegexFingerprint(nextFresh);
         syncDirtyUI();
         render();
+        scheduleChatReload('toggle_folder');
         toast(`✓ 已实时${checked ? '启用' : '禁用'}分组「${f.name}」（纯显示项）`);
         return;
       } catch (e) {
@@ -1288,7 +1323,8 @@
       undo = [];
       syncDirtyUI();
       render();
-      toast('✓ 总保存成功，已推送到酒馆');
+      scheduleChatReload('save_all', true);
+      toast('✓ 总保存成功，已推送到酒馆并刷新聊天');
     } catch (e) {
       toast('总保存失败：' + (e?.message || e), true, 5000);
     }
@@ -2479,7 +2515,8 @@
     const gStyle = st?.glassEdgeStyle || S.glassEdgeStyle || 'corner';
     const gRefl = st?.glassEdgeReflect || S.glassEdgeReflect || 'adjacent';
     const dRefl = st?.diffuseReflect || S.diffuseReflect || 'default';
-    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, st?.listFontSize || fontSize]);
+    const tabAcc = st && typeof st.tabAccent === 'boolean' ? st.tabAccent : (S.tabAccent !== false);
+    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, tabAcc, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, st?.listFontSize || fontSize]);
     if (_themeSig === lastAppliedThemeSig) return;
     lastAppliedThemeSig = _themeSig;
     [el.root, el.quick].forEach(r => {
@@ -2493,6 +2530,7 @@
       r.dataset.folderArc = arcOn ? 'on' : 'off';
       const swOn = r === el.quick ? (qSw === 'on' || (qSw === 'follow' && swC)) : swC;
       r.dataset.swColor = swOn ? 'on' : 'off';
+      r.dataset.tabAccent = tabAcc ? 'on' : 'off';
       r.dataset.poster = poster ? 'on' : 'off';
       r.dataset.bdPanel = bds.panel ? 'on' : 'off';
       r.dataset.bdFolder = bds.folder ? 'on' : 'off';
@@ -2664,6 +2702,7 @@
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgRxTopTools(); } }, '自定义工具按钮外显 ›'),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgRxSbBar(); } }, '主面板底栏按钮 ›'),
       lbl('搜索与视图'),
+      swRow('范围标签选中强调色（全局 / 预设 / 角色卡）', S.tabAccent !== false, v => { S.tabAccent = v; save(); applyTheme(); syncPref({ tabAccent: v }); }),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgHighlight(); } }, '搜索高亮设置 ›'),
       swRow('筛选状态：主面板与快捷面板互通', !!S.vmSync, v => { S.vmSync = v; if (v) S.vm.quick.filter = S.vm.main.filter; save(); paintVm(); render(); }),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgVm('main'); } }, '列表视图 · 主面板 ›'),
@@ -4001,6 +4040,12 @@
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] :is(.rxmgr-b,.rxmgr-ar2,.rxmgr-qic){border-radius:999px!important;border:1px solid rgba(255,255,255,.1)!important;background:rgba(255,255,255,.06)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] :is(.rxmgr-b,.rxmgr-ar2,.rxmgr-qic):is(.on,.pri){background:color-mix(in srgb,var(--rxmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--rxmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--rxmgr-fg,#fff)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--rxmgr-acc) 22%,transparent),0 2px 10px color-mix(in srgb,var(--rxmgr-acc) 18%,transparent)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-tab.on:not(.rxmgr-tab-track .rxmgr-tab){background:color-mix(in srgb,var(--rxmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--rxmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--rxmgr-fg,#fff)!important}
+/* 范围标签选中强调色（全局 / 预设 / 角色卡，随当前主题 --rxmgr-acc 自适应；关闭时保留 v2.66.19 原样） */
+:is(#rxmgr-root,#rxmgr-quick)[data-tab-accent=on] .rxmgr-tab.on,
+:is(#rxmgr-root,#rxmgr-quick)[data-tab-accent=on][data-poster=on] .rxmgr-tab-track .rxmgr-tab.on{background:color-mix(in srgb,var(--rxmgr-acc) 28%,transparent)!important;border:1px solid color-mix(in srgb,var(--rxmgr-acc) 68%,transparent)!important;color:var(--rxmgr-fg)!important;font-weight:700!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 1px 6px color-mix(in srgb,var(--rxmgr-acc) 24%,transparent)!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-tab-accent=on][data-mode=light] .rxmgr-tab.on,
+:is(#rxmgr-root,#rxmgr-quick)[data-tab-accent=on][data-mode=light] .rxmgr-tab-track .rxmgr-tab.on{background:color-mix(in srgb,var(--rxmgr-acc) 22%,rgba(255,255,255,.55))!important;border:1px solid color-mix(in srgb,var(--rxmgr-acc) 72%,transparent)!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-tab-accent=on][data-poster=on] .rxmgr-tab.on{background:color-mix(in srgb,var(--rxmgr-acc) 26%,rgba(255,255,255,.10))!important;border:1px solid color-mix(in srgb,var(--rxmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--rxmgr-fg,#fff)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-b.dng{background:rgba(217,83,79,.22)!important;border-color:rgba(217,83,79,.55)!important;color:#ffb4b2!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-b.dirty{background:color-mix(in srgb,var(--rxmgr-acc) 36%,rgba(255,255,255,.12))!important;border-color:var(--rxmgr-acc)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-row{border-radius:14px!important;background:rgba(255,255,255,.045)!important;border:1px solid rgba(255,255,255,.07)!important}
@@ -4231,6 +4276,7 @@
     if (typeof prefs.stickyColor === 'boolean' && (S.stickyColor !== false) !== prefs.stickyColor) { S.stickyColor = prefs.stickyColor; needStuck = true; changed = true; }
     if (['follow', 'on', 'off'].includes(prefs.stickyArc) && (S.stickyArc || 'follow') !== prefs.stickyArc) { S.stickyArc = prefs.stickyArc; needStuck = true; changed = true; }
     if (typeof prefs.swColor === 'boolean' && (S.swColor !== false) !== prefs.swColor) { S.swColor = prefs.swColor; needTheme = true; needRender = true; changed = true; }
+    if (typeof prefs.tabAccent === 'boolean' && (S.tabAccent !== false) !== prefs.tabAccent) { S.tabAccent = prefs.tabAccent; needTheme = true; changed = true; }
     if (typeof prefs.accordion === 'boolean' && !!S.accordion !== prefs.accordion) {
       S.accordion = prefs.accordion;
       if (prefs.accordion) { const f = Object.keys(S.open).find(k => S.open[k]); S.open = f ? { [f]: true } : {}; }
@@ -4260,5 +4306,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.3.9 已加载');
+  rxLog('INFO', '正则管理器 v3.4.1 已加载');
 })();
