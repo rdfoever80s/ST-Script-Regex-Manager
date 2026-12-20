@@ -4788,5 +4788,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.3.3）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.3.5）已加载');
 })();

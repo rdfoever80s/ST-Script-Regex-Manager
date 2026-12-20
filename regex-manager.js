@@ -313,6 +313,115 @@
   let baseMap = new Map(), baseOrder = [], baseFoldersSig = '', baseGroupOf = new Map();
   let loadedOnce = false, baseRawSig = '', baseBbSig = '', mainDomValid = false, quickDomValid = false;
   let lastAppliedThemeSig = '';
+  const _lastMatchedBbKey = new Map();
+  const pendingDeleteFolderIds = new Map(); // folderStoreKey -> Set(folderId) 仅用于生成中/失败未确认写回柏宝箱时的防复活保护
+  const pendingSwitchQueue = new Map(); // `${sc}|${ow}|${id}` -> { id, checked, scope, owner, name }
+  let pendingBbWrite = null; // { sc, ow }
+  let genFlag = 0, idlePollTimer = 0, genFlushTimer = 0;
+  const _genHooks = [];
+
+  const _rxLogs = [];
+  const _RX_LOG_MAX = 150;
+  function rxLog(level, msg, detail) {
+    try {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const ts = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      let extra = '';
+      if (detail !== undefined) {
+        try { extra = ' ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)); } catch { extra = ' ' + String(detail); }
+      }
+      _rxLogs.push({ ts, level: level || 'INFO', text: `[${ts}] [${level || 'INFO'}] ${msg}${extra}` });
+      if (_rxLogs.length > _RX_LOG_MAX) _rxLogs.shift();
+      if (level === 'ERR' || level === 'WARN') console.warn(`[正则管理器] ${msg}`, detail ?? '');
+      else console.log(`[正则管理器] ${msg}`, detail ?? '');
+    } catch {}
+  }
+  function _getStCtx() {
+    return P.SillyTavern?.getContext?.() || window.SillyTavern?.getContext?.() || globalThis.SillyTavern?.getContext?.() || null;
+  }
+  function isGen() {
+    try {
+      const b = D.getElementById('mes_stop') || document.getElementById('mes_stop');
+      if (b) {
+        if (P.getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0) return true;
+        genFlag = 0;
+        return false;
+      }
+    } catch {}
+    return !!genFlag && Date.now() - genFlag < 300000;
+  }
+  function stopIdleWatch() {
+    if (idlePollTimer) { clearInterval(idlePollTimer); idlePollTimer = 0; }
+    if (genFlushTimer) { clearTimeout(genFlushTimer); genFlushTimer = 0; }
+  }
+  function watchForIdle() {
+    if (idlePollTimer) return;
+    idlePollTimer = setInterval(() => {
+      if (!pendingSwitchQueue.size && !pendingBbWrite) { stopIdleWatch(); return; }
+      if (!isGen()) { stopIdleWatch(); flushDeferredWrites(); }
+    }, 700);
+  }
+  async function flushDeferredWrites() {
+    if (isGen()) { watchForIdle(); return; }
+    let appliedSw = 0, skippedSw = 0, bbSynced = false;
+    if (pendingSwitchQueue.size) {
+      const grouped = new Map();
+      for (const [k, item] of pendingSwitchQueue.entries()) {
+        const gk = `${item.scope}|${item.owner}`;
+        if (!grouped.has(gk)) grouped.set(gk, { scope: item.scope, owner: item.owner, items: [] });
+        grouped.get(gk).items.push({ k, ...item });
+      }
+      for (const g of grouped.values()) {
+        if (ownerKey(g.scope) !== g.owner) {
+          for (const it of g.items) pendingSwitchQueue.delete(it.k);
+          skippedSw += g.items.length;
+          continue;
+        }
+        try {
+          const fresh = getTavernRegexes(scopeOpt(g.scope));
+          const patchMap = new Map(g.items.map(it => [it.id, it.checked]));
+          const nextFresh = fresh.map(x => patchMap.has(x.id) ? { ...x, enabled: patchMap.get(x.id) } : x);
+          await replaceTavernRegexes(nextFresh, scopeOpt(g.scope));
+          for (const it of g.items) {
+            pendingSwitchQueue.delete(it.k);
+            if (g.scope === baseScope && g.owner === baseOwner) {
+              const b = baseMap.get(it.id);
+              if (b) b.enabled = it.checked;
+              const loc = treeIndex.get(it.id);
+              if (loc && !loc.isFolder) loc.node.enabled = it.checked;
+            }
+            appliedSw++;
+          }
+          if (g.scope === baseScope && g.owner === baseOwner) {
+            baseRawSig = rawRegexFingerprint(nextFresh);
+          }
+        } catch (e) {
+          console.warn('[正则管理器] 生成结束后批量应用开关失败：', e);
+        }
+      }
+    }
+    if (pendingBbWrite) {
+      const { sc, ow } = pendingBbWrite;
+      const res = writeBaiBaiGroups(trees, sc, ow, { forceImmediate: true });
+      if (res.ok || res.reason === 'unchanged' || res.reason === 'no_baibai' || res.reason === 'sync_disabled') {
+        pendingBbWrite = null;
+        bbSynced = !!res.ok && res.reason === 'written';
+      }
+    }
+    if (!pendingSwitchQueue.size && !pendingBbWrite) stopIdleWatch();
+    syncDirtyUI();
+    if (appliedSw > 0 || bbSynced) {
+      const parts = [];
+      if (appliedSw > 0) parts.push(`已应用 ${appliedSw} 项正则开关`);
+      if (bbSynced) parts.push('已同步柏宝箱分组');
+      rxLog('INFO', `生成结束自动提交：${parts.join('，')}`);
+      toast(`✓ 生成已结束，${parts.join('，')}`);
+    } else if (skippedSw > 0) {
+      rxLog('WARN', `预设/角色已切换，放弃 ${skippedSw} 项过期暂存开关`);
+      toast(`预设/角色已切换，已放弃 ${skippedSw} 项过期暂存开关`, true, 3600);
+    }
+  }
   const rawRegexFingerprint = arr => Array.isArray(arr) ? arr.length + '|' + arr.map(r => (r?.id || '') + ':' + (r?.enabled ? 1 : 0)).join(',') : '';
   let _lastBbRaw = undefined, _lastBbKey = '', _lastBbSig = '';
   const baiBaiBucketSig = (sc = S.scope, ow = ownerKey(sc)) => {
@@ -348,8 +457,10 @@
   };
   const folderStoreKey = (sc = baseScope, ow = baseOwner) => `${sc}:${ow}`;
   const getFolderStore = () => jget(K.folders, {});
-  const saveFolderLayout = (t = trees, sc = baseScope, ow = baseOwner) => {
+  const saveFolderLayout = (t = trees, sc = baseScope, ow = baseOwner, opts = {}) => {
+    const fk = folderStoreKey(sc, ow);
     const store = getFolderStore();
+    const prevLocal = Array.isArray(store[fk]) ? store[fk] : [];
     const folders = t.filter(n => n.type === 'folder').map(f => ({
       id: f.id,
       name: f.name,
@@ -358,9 +469,32 @@
       enabled: f.enabled !== false,
       regexIds: f.scripts.map(x => x.id),
     }));
-    store[folderStoreKey(sc, ow)] = folders;
+    const nextIds = new Set(folders.map(f => f.id));
+    const deletedIds = prevLocal.map(f => f?.id).filter(id => id && id !== DEFAULT_GROUP_ID && !nextIds.has(id));
+    store[fk] = folders;
     jset(K.folders, store);
-    writeBaiBaiGroups(t, sc, ow);
+    if (deletedIds.length) {
+      if (!pendingDeleteFolderIds.has(fk)) pendingDeleteFolderIds.set(fk, new Set());
+      const ds = pendingDeleteFolderIds.get(fk);
+      deletedIds.forEach(id => ds.add(id));
+    }
+    if (!opts.forceImmediate && isGen()) {
+      pendingBbWrite = { sc, ow };
+      rxLog('WARN', `生成中暂存柏宝箱写入 (${fk})`, { groups: folders.length, deletedIds });
+      watchForIdle();
+      return { ok: true, deferred: true, reason: 'generating', deletedIds };
+    }
+    const res = writeBaiBaiGroups(t, sc, ow, opts);
+    if (res.ok || res.reason === 'unchanged') {
+      const ds = pendingDeleteFolderIds.get(fk);
+      if (ds && res.removedConfirmed !== false) {
+        for (const id of Array.from(ds)) {
+          if (!nextIds.has(id)) ds.delete(id);
+        }
+        if (!ds.size) pendingDeleteFolderIds.delete(fk);
+      }
+    }
+    return { ...res, deletedIds };
   };
   const folderSig = t => JSON.stringify(t.filter(n => n.type === 'folder').map(f => [f.id, f.name, f.icon || '', f.color || '', f.enabled !== false, f.scripts.map(x => x.id)]));
 
@@ -614,23 +748,29 @@
     const key = resolveBaiBaiBucketKey(scopes, sc, ow, false);
     return key && scopes[key] ? scopes[key] : null;
   }
-  function writeBaiBaiGroups(t = trees, sc = baseScope, ow = baseOwner) {
+  function writeBaiBaiGroups(t = trees, sc = baseScope, ow = baseOwner, opts = {}) {
     try {
-      if (S.syncBaiBai === false) return false;
-      const ctx = P.SillyTavern?.getContext?.();
+      if (S.syncBaiBai === false) return { ok: false, reason: 'sync_disabled' };
+      const ctx = _getStCtx();
       const bb = ctx?.extensionSettings?.baiBaiToolkit;
-      if (!bb || typeof bb !== 'object') return false;
+      if (!bb || typeof bb !== 'object') return { ok: false, reason: 'no_baibai' };
       const raw = bb.regexListGroups;
       const wasString = typeof raw === 'string';
       let data = null;
       try { data = typeof raw === 'string' ? JSON.parse(raw) : (raw && typeof raw === 'object' ? JSON.parse(JSON.stringify(raw)) : null); } catch {}
       if (!data || typeof data !== 'object') data = { scopes: {} };
       if (!data.scopes || typeof data.scopes !== 'object') data.scopes = {};
-      const bucketKey = resolveBaiBaiBucketKey(data.scopes, sc, ow, true);
+      const fk = folderStoreKey(sc, ow);
+      const rememberedKey = _lastMatchedBbKey.get(fk);
+      const bucketKey = (rememberedKey && data.scopes[rememberedKey] && Array.isArray(data.scopes[rememberedKey].groups))
+        ? rememberedKey
+        : resolveBaiBaiBucketKey(data.scopes, sc, ow, true);
       const prevBucket = (data.scopes[bucketKey] && typeof data.scopes[bucketKey] === 'object') ? data.scopes[bucketKey] : {};
-      const prevGroupsById = new Map((Array.isArray(prevBucket.groups) ? prevBucket.groups : []).map(g => [g.id, g]));
+      const prevGroups = Array.isArray(prevBucket.groups) ? prevBucket.groups : [];
+      const prevGroupsById = new Map(prevGroups.map(g => [g.id, g]));
       const prevScripts = (prevBucket.scripts && typeof prevBucket.scripts === 'object') ? prevBucket.scripts : {};
       const nextGroups = [], nextScripts = {};
+      const liveGroupIds = new Set();
       let gOrder = 0;
       for (const n of t) {
         if (n.type === 'folder') {
@@ -638,6 +778,7 @@
             (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { ...(prevScripts[s.id] || {}), groupId: DEFAULT_GROUP_ID, order: idx }; });
           } else {
             const old = prevGroupsById.get(n.id) || {};
+            liveGroupIds.add(n.id);
             nextGroups.push({ ...old, id: n.id, name: n.name, order: gOrder++, collapsed: old.collapsed !== undefined ? old.collapsed : !S.open[n.id] });
             (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { ...(prevScripts[s.id] || {}), groupId: n.id, order: idx }; });
           }
@@ -645,36 +786,61 @@
           nextScripts[n.id] = { ...(prevScripts[n.id] || {}), groupId: DEFAULT_GROUP_ID, order: Object.keys(nextScripts).length };
         }
       }
+      // 防止已删分组的残留脚本引用继续指向不存在的 groupId
+      for (const [sid, info] of Object.entries(prevScripts)) {
+        if (!nextScripts[sid] && info && info.groupId && info.groupId !== DEFAULT_GROUP_ID && !liveGroupIds.has(info.groupId)) {
+          nextScripts[sid] = { ...info, groupId: DEFAULT_GROUP_ID };
+        }
+      }
       const prevBucketSig = JSON.stringify([
-        Array.isArray(prevBucket.groups) ? prevBucket.groups.map(g => [g.id, g.name, g.order, g.collapsed]) : [],
-        prevBucket.scripts || {},
+        prevGroups.map(g => [g.id, g.name, g.order, g.collapsed]),
+        prevScripts,
       ]);
       const nextBucketSig = JSON.stringify([
         nextGroups.map(g => [g.id, g.name, g.order, g.collapsed]),
         nextScripts,
       ]);
-      if (prevBucketSig === nextBucketSig) return false;
+      if (!opts.forceWrite && prevBucketSig === nextBucketSig) {
+        _lastMatchedBbKey.set(fk, bucketKey);
+        rxLog('INFO', `柏宝箱无需写入 (${bucketKey}): 内容未变化`, { groups: nextGroups.length });
+        return { ok: true, reason: 'unchanged', bucketKey, groupCount: nextGroups.length, removedConfirmed: true };
+      }
       data.scopes[bucketKey] = { ...prevBucket, groups: nextGroups, scripts: nextScripts };
       // 保留柏宝箱原有存储格式（字符串或对象），未知类型默认写入 JSON 字符串兼容多数版本
       const nextRaw = (wasString || raw === undefined) ? JSON.stringify(data) : data;
       bb.regexListGroups = nextRaw;
-      baseBbSig = nextBucketSig;
-      _lastBbRaw = typeof nextRaw === 'string' ? nextRaw : undefined;
-      _lastBbKey = `${sc}:${ow}`;
-      _lastBbSig = nextBucketSig;
+      // 写后校验：确认内存中实际读取到的柏宝箱分组数量已更新
+      let verified = false;
+      try {
+        const checkRaw = ctx?.extensionSettings?.baiBaiToolkit?.regexListGroups;
+        const checkData = typeof checkRaw === 'string' ? JSON.parse(checkRaw) : checkRaw;
+        const checkBucket = checkData?.scopes?.[bucketKey];
+        verified = !!(checkBucket && Array.isArray(checkBucket.groups) && checkBucket.groups.length === nextGroups.length);
+      } catch {}
+      if (verified) {
+        _lastMatchedBbKey.set(fk, bucketKey);
+        baseBbSig = nextBucketSig;
+        _lastBbRaw = typeof nextRaw === 'string' ? nextRaw : undefined;
+        _lastBbKey = fk;
+        _lastBbSig = nextBucketSig;
+      }
       try { ctx.saveSettingsDebounced?.(); } catch {}
-      return true;
+      rxLog(verified ? 'INFO' : 'ERR', `柏宝箱写入 (${bucketKey}): ${prevGroups.length} → ${nextGroups.length} 组`, { verified, wasString });
+      return { ok: verified, reason: verified ? 'written' : 'verify_failed', bucketKey, groupCount: nextGroups.length, removedConfirmed: verified };
     } catch (e) {
-      console.warn('[正则管理器] 回写柏宝箱分组失败：', e);
-      return false;
+      rxLog('ERR', '回写柏宝箱分组失败', String(e?.message || e));
+      return { ok: false, reason: 'error', error: String(e?.message || e) };
     }
   }
   function readBaiBaiGroups(sc = S.scope, ow = ownerKey(sc), existingFolders = []) {
     try {
       const raw = P.SillyTavern?.getContext?.()?.extensionSettings?.baiBaiToolkit?.regexListGroups;
       const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      const bucket = findBaiBaiScopeBucket(data?.scopes, sc, ow);
+      const matchedKey = resolveBaiBaiBucketKey(data?.scopes, sc, ow, false);
+      const bucket = matchedKey && data?.scopes?.[matchedKey] ? data.scopes[matchedKey] : null;
       if (!bucket || !Array.isArray(bucket.groups)) return null;
+      _lastMatchedBbKey.set(folderStoreKey(sc, ow), matchedKey);
+      rxLog('INFO', `读取柏宝箱 (${matchedKey}): ${bucket.groups.length} 组`);
       const scriptsMeta = bucket.scripts && typeof bucket.scripts === 'object' ? bucket.scripts : {};
       const oldById = new Map((existingFolders || []).map(f => [f.id, f]));
       const oldByName = new Map((existingFolders || []).map(f => [f.name, f]));
@@ -699,14 +865,24 @@
         };
       });
     } catch (e) {
-      console.warn('[正则管理器] 读取柏宝箱分组失败：', e);
+      rxLog('ERR', '读取柏宝箱分组失败', String(e?.message || e));
       return null;
     }
   }
   function syncBaiBaiGroups() {
+    const fk = folderStoreKey(baseScope, baseOwner);
+    if (pendingBbWrite && pendingBbWrite.sc === baseScope && pendingBbWrite.ow === baseOwner) {
+      if (isGen()) {
+        return toast('聊天正在生成，本地分组修改已暂存，生成结束后会自动写入柏宝箱', false, 3600);
+      }
+      const flushed = writeBaiBaiGroups(trees, baseScope, baseOwner, { forceImmediate: true });
+      if (flushed.ok || flushed.reason === 'unchanged') pendingBbWrite = null;
+    }
     const existing = trees.filter(n => n.type === 'folder');
-    const bb = readBaiBaiGroups(baseScope, baseOwner, existing);
-    if (bb === null) return toast('当前范围未在柏宝箱中找到对应分组（全局/预设/角色卡）', true, 3600);
+    const bbRaw = readBaiBaiGroups(baseScope, baseOwner, existing);
+    if (bbRaw === null) return toast('当前范围未在柏宝箱中找到对应分组（全局/预设/角色卡）', true, 3600);
+    const pendingDel = pendingDeleteFolderIds.get(fk);
+    const bb = pendingDel && pendingDel.size ? bbRaw.filter(f => !pendingDel.has(f.id)) : bbRaw;
     const allItems = flatNodes(trees);
     const byId = new Map(allItems.map(r => [r.id, r]));
     const used = new Set();
@@ -727,11 +903,10 @@
         scripts: kids,
       });
     }
-    const keptLocal = 0;
-    // 以柏宝箱当前分组为准：在柏宝箱里已删掉的分组不再复活
+    // 以柏宝箱当前分组为准：在柏宝箱里已删掉的分组不再复活；但本地尚未成功写入柏宝箱的删除操作也不会复活
     for (const r of allItems) if (!used.has(r.id)) next.push(r);
     trees = ensureDefaultGroup(next);
-    saveFolderLayout(trees, baseScope, baseOwner);
+    const wr = saveFolderLayout(trees, baseScope, baseOwner);
     baseFoldersSig = folderSig(trees);
     baseBbSig = baiBaiBucketSig(baseScope, baseOwner);
     mainDomValid = false; quickDomValid = false;
@@ -739,7 +914,13 @@
     pruneSelection();
     syncDirtyUI();
     render();
-    toast(`✓ 双向同步完成：柏宝箱 ${bb.length} 组${keptLocal ? ` + 合并写回新建 ${keptLocal} 组` : ''}（含默认分组）`);
+    if (wr && wr.reason === 'verify_failed') {
+      toast('柏宝箱写入校验失败，请刷新或检查扩展设置权限', true, 4000);
+    } else if (wr && wr.deferred) {
+      toast(`已同步视图（${bb.length} 组）；聊天生成中，回写已暂存`);
+    } else {
+      toast(`✓ 同步完成：柏宝箱 ${bb.length} 组（含默认分组）`);
+    }
   }
 
   function load() {
@@ -823,16 +1004,20 @@
     const prevFSig = folderSig(trees);
     pushUndo(trees);
     trees = ensureDefaultGroup(next);
+    let bbSuffix = '';
     if (folderSig(trees) !== prevFSig) {
-      saveFolderLayout(trees, baseScope, baseOwner);
+      const wr = saveFolderLayout(trees, baseScope, baseOwner);
       baseFoldersSig = folderSig(trees);
+      if (wr?.deferred) bbSuffix = '（生成中，柏宝箱将在结束后同步）';
+      else if (wr?.reason === 'written') bbSuffix = '（已写入柏宝箱）';
+      else if (wr?.reason === 'verify_failed' || wr?.reason === 'error') bbSuffix = '（柏宝箱写入失败，请查看控制台）';
     }
     rebuildIndex();
     pruneSelection();
     syncDirtyUI();
     mainDomValid = false; quickDomValid = false;
     render();
-    toast(typeof r === 'string' ? r : okMsg);
+    toast((typeof r === 'string' ? r : okMsg) + bbSuffix, bbSuffix.includes('失败'), bbSuffix.includes('失败') ? 4500 : undefined);
     return true;
   }
 
@@ -859,6 +1044,22 @@
     const existsInBase = baseMap.has(id);
 
     if (beauty && S.instantBeauty !== false && existsInBase) {
+      if (isGen()) {
+        node.enabled = checked;
+        pendingSwitchQueue.set(`${baseScope}|${baseOwner}|${id}`, { id, checked, scope: baseScope, owner: baseOwner, name: regexName(node) });
+        rxLog('WARN', `生成中暂存开关「${regexName(node)}」→ ${checked ? '开' : '关'}`);
+        watchForIdle();
+        for (const rowEl of [mainRowById.get(id), quickRowById.get(id)]) {
+          if (rowEl) {
+            rowEl.classList.toggle('off', !checked);
+            const sw = rowEl.querySelector('.rxmgr-sw');
+            if (sw && sw.checked !== checked) sw.checked = checked;
+          }
+        }
+        syncDirtyUI();
+        toast(`聊天生成中，已暂存「${regexName(node)}」开关（结束后自动写入）`, false, 3000);
+        return;
+      }
       try {
         const fresh = getTavernRegexes(scopeOpt(baseScope));
         const idx = fresh.findIndex(x => x.id === id);
@@ -871,6 +1072,7 @@
         node.enabled = checked;
         const baseObj = baseMap.get(id);
         if (baseObj) baseObj.enabled = checked;
+        baseRawSig = rawRegexFingerprint(nextFresh);
         // 只更新该行视觉状态，避免重建长列表
         for (const rowEl of [mainRowById.get(id), quickRowById.get(id)]) {
           if (rowEl) {
@@ -908,6 +1110,19 @@
     }
     const allDisplaySaved = S.instantBeauty !== false && f.scripts.every(s => isDisplayOnly(s) && baseMap.has(s.id));
     if (allDisplaySaved) {
+      if (isGen()) {
+        f.enabled = checked;
+        f.scripts.forEach(s => {
+          s.enabled = checked;
+          pendingSwitchQueue.set(`${baseScope}|${baseOwner}|${s.id}`, { id: s.id, checked, scope: baseScope, owner: baseOwner, name: regexName(s) });
+        });
+        rxLog('WARN', `生成中暂存分组开关「${f.name}」(${f.scripts.length} 条) → ${checked ? '开' : '关'}`);
+        watchForIdle();
+        syncDirtyUI();
+        render();
+        toast(`聊天生成中，已暂存分组「${f.name}」${f.scripts.length} 条开关（结束后自动写入）`, false, 3200);
+        return;
+      }
       try {
         const ids = new Set(f.scripts.map(s => s.id));
         const fresh = getTavernRegexes(scopeOpt(baseScope));
@@ -919,6 +1134,7 @@
           const b = baseMap.get(s.id);
           if (b) b.enabled = checked;
         });
+        baseRawSig = rawRegexFingerprint(nextFresh);
         syncDirtyUI();
         render();
         toast(`✓ 已实时${checked ? '启用' : '禁用'}分组「${f.name}」（纯显示项）`);
@@ -937,6 +1153,11 @@
 
     // 总保存：唯一允许批量推送正则修改到酒馆的入口
   async function saveAll(forceNoConfirm = false) {
+    if (isGen()) {
+      rxLog('WARN', '生成中已拦截「总保存」写入');
+      watchForIdle();
+      return toast('聊天正在生成，已阻止写入酒馆以免中断对话；请等生成结束后再点「总保存」', true, 4200);
+    }
     const d = calcDirty();
     if (!d.count && !d.folderChanged) return toast('没有需要保存的改动');
     if (!d.count && d.folderChanged) {
@@ -2301,6 +2522,45 @@
     ], { wide: true, tall: true });
   }
 
+  function dlgLogs() {
+    const box = h('div', { style: 'max-height:52vh;overflow:auto;padding:8px 10px;border-radius:10px;border:1px solid var(--rxmgr-bd,rgba(128,128,128,.28));background:rgba(0,0,0,.18);font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;user-select:text;-webkit-user-select:text;' });
+    const paint = () => {
+      box.textContent = '';
+      if (!_rxLogs.length) {
+        box.append(h('div', { class: 'rxmgr-meta' }, '暂无运行日志（操作分组同步、开关保护或保存后会记录在这里）'));
+        return;
+      }
+      for (let i = _rxLogs.length - 1; i >= 0; i--) {
+        const it = _rxLogs[i];
+        const color = it.level === 'ERR' ? '#f87171' : it.level === 'WARN' ? '#fbbf24' : 'inherit';
+        box.append(h('div', { style: `color:${color};padding:2px 0;border-bottom:1px dashed rgba(128,128,128,.16)` }, it.text));
+      }
+    };
+    const copyLogs = async () => {
+      const txt = _rxLogs.map(x => x.text).join('\n');
+      if (!txt) return toast('暂无日志可复制');
+      try {
+        await P.navigator.clipboard.writeText(txt);
+        toast(`已复制 ${_rxLogs.length} 条日志`);
+      } catch {
+        try {
+          const ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0' });
+          ta.value = txt; D.body.append(ta); ta.select(); D.execCommand('copy'); ta.remove();
+          toast(`已复制 ${_rxLogs.length} 条日志`);
+        } catch { toast('复制失败，请手动长按日志框选择复制', true); }
+      }
+    };
+    paint();
+    modal(`内置运行日志（${_rxLogs.length} 条）`, h('div', {}, [
+      h('div', { class: 'rxmgr-meta', style: 'margin-bottom:8px;line-height:1.5' }, `当前状态：${isGen() ? '🟢 聊天生成中（写入已保护）' : '⚪ 空闲'} · 暂存开关 ${pendingSwitchQueue.size} 项 · 待写柏宝箱：${pendingBbWrite ? '是' : '否'}`),
+      box,
+    ]), [
+      { text: '清空', fn: () => { _rxLogs.length = 0; paint(); toast('已清空日志'); return false; } },
+      { text: '刷新', fn: () => { paint(); return false; } },
+      { text: '复制全部', cls: 'pri', fn: () => { copyLogs(); return false; } },
+      { text: '关闭' },
+    ], { wide: true });
+  }
   function dlgPrefs() {
     try { applySharedPrefs(window.__stmgr_coord?.getSharedPrefs?.()); } catch {}
     const syncPref = p => { try { window.__stmgr_coord?.setSharedPrefs?.(p, 'regex'); } catch {} };
@@ -2333,7 +2593,9 @@
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgDetectGroups(); } }, '检测柏宝箱/盒子分组（一键复制） ›'),
       lbl('悬浮球与入口'),
       swRow('双球独立模式（隐藏分栏）', window.__stmgr_coord?.getBallMode?.() === 'dual', v => { window.__stmgr_coord?.setBallMode?.(v ? 'dual' : 'single'); }),
-      h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px', onclick: () => { window.__stmgr_sm?.openBallSettings ? window.__stmgr_sm.openBallSettings(true) : dlgBall(); } }, '悬浮球外观与手势设置 ›'),
+      h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { window.__stmgr_sm?.openBallSettings ? window.__stmgr_sm.openBallSettings(true) : dlgBall(); } }, '悬浮球外观与手势设置 ›'),
+      lbl('运行日志（调试排查）'),
+      h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px', onclick: () => { dlgLogs(); } }, `查看内置日志（${_rxLogs.length} 条） ›`),
     ]), [{ text: '完成', cls: 'pri' }]);
   }
 
@@ -3829,8 +4091,32 @@
     if ((el.root.classList.contains('on') || quickOn()) && !dirtyInfo.count) { load(); renderTabs(); render(); }
   }, 300);
   ['CHAT_CHANGED', 'OAI_PRESET_CHANGED_AFTER'].forEach(n => { try { eventOn(tavern_events[n], onSwitched); } catch {} });
+  try {
+    const _ctx = _getStCtx();
+    const _es = _ctx?.eventSource;
+    const _et = _ctx?.eventTypes || _ctx?.event_types || tavern_events;
+    const _bindGen = (name, fn) => {
+      const ev = _et?.[name];
+      if (_es?.on && ev) { _es.on(ev, fn); _genHooks.push([ev, fn]); }
+    };
+    _bindGen('GENERATION_STARTED', () => { genFlag = Date.now(); });
+    const _onGenEnd = () => {
+      genFlag = 0;
+      if (genFlushTimer) clearTimeout(genFlushTimer);
+      genFlushTimer = setTimeout(() => { genFlushTimer = 0; flushDeferredWrites(); }, 800);
+    };
+    _bindGen('GENERATION_ENDED', _onGenEnd);
+    _bindGen('GENERATION_STOPPED', _onGenEnd);
+    _bindGen('CHAT_CHANGED', () => { genFlag = 0; });
+  } catch {}
 
   const cleanup = () => {
+    stopIdleWatch();
+    try {
+      const _es = _getStCtx()?.eventSource;
+      for (const [ev, fn] of _genHooks) _es?.removeListener?.(ev, fn);
+      _genHooks.length = 0;
+    } catch {}
     try { bDragCleanup && bDragCleanup(); bResize && P.removeEventListener('resize', bResize); } catch {}
     P.removeEventListener('resize', onQuickResize);
     try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
@@ -3875,5 +4161,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  console.log('[正则管理器] v3.3.3 已加载');
+  rxLog('INFO', '正则管理器 v3.3.5 已加载');
 })();
