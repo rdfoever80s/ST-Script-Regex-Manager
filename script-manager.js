@@ -4242,9 +4242,27 @@
       // 兼容酒馆原生快速回复栏（#qr--bar .qr--buttons）及 QR助手（uhhhh15/QR）
       const qrBar = D.getElementById('qr--bar') || document.getElementById('qr--bar');
       const existing = D.getElementById(QR_BTN_ID);
+      // 同步注册/移除 QR助手（uhhhh15/QR）官方第三方按钮 API：window.qrAssistantExtensionApi
+      const syncQrAssistantApi = on => {
+        try {
+          if (!Array.isArray(P.qrAssistantExtensionApi)) {
+            if (!on) return;
+            P.qrAssistantExtensionApi = [];
+          }
+          const arr = P.qrAssistantExtensionApi;
+          const idx = arr.findIndex(x => x && x.dom_id === QR_BTN_ID);
+          if (on && idx < 0) {
+            arr.push({ dom_id: QR_BTN_ID, group_name: '脚本 & 正则管理器', button_name: '脚本 & 正则' });
+          } else if (!on && idx >= 0) {
+            arr.splice(idx, 1);
+          }
+        } catch {}
+      };
       if (!visible) {
         _stopQrWatch();
+        syncQrAssistantApi(false);
         if (existing) existing.remove();
+        D.getElementById('stmgr-qr-group')?.remove();
       } else if (qrBar) {
         let hostBox = qrBar.querySelector('.qr--buttons');
         if (!hostBox) {
@@ -4278,9 +4296,11 @@
         } else if (existing.parentElement !== hostBox) {
           hostBox.append(existing);
         }
+        syncQrAssistantApi(true);
         try { (P.quickReplyMenu || window.quickReplyMenu)?.applyWhitelistDOMChanges?.(); } catch {}
         _stopQrWatch();
       } else {
+        syncQrAssistantApi(true);
         _watchQrBarOnce();
       }
       // 保留酒馆助手按钮 API 兼容（脚本版环境下仍可使用）
@@ -4869,6 +4889,7 @@
     P.removeEventListener('resize', onQuickResize);
     try { deviceScheme?.removeEventListener ? deviceScheme.removeEventListener('change', onDeviceSchemeChange) : deviceScheme?.removeListener?.(onDeviceSchemeChange); } catch {}
     _stopQrWatch();
+    try { if (Array.isArray(P.qrAssistantExtensionApi)) { const i = P.qrAssistantExtensionApi.findIndex(x => x && x.dom_id === QR_BTN_ID); if (i >= 0) P.qrAssistantExtensionApi.splice(i, 1); } D.getElementById('stmgr-qr-group')?.remove(); } catch {}
     try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
     appearancePreviewRefresh = null; highlightPreviewRefresh = null;
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
@@ -4926,5 +4947,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.3）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.4）已加载');
 })();

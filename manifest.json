@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.3",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.3：兼容 QR助手（uhhhh15/QR），在 #qr--bar 无 .qr--buttons 容器时自动补建分组，并在挂载后主动通知 quickReplyMenu.applyWhitelistDOMChanges() 刷新。"
+  "version": "3.5.4",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.4：正式接入 QR助手（uhhhh15/QR）官方 window.qrAssistantExtensionApi 接口，并在清理时同步注销。"
 }

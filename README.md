@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.3`
+当前版本：`v3.5.4`
 
 ## 核心特性
 
@@ -67,6 +67,9 @@ ST-Script-Regex-Manager/
 - **排查同步异常**：无需打开浏览器控制台，直接打开 `正则管理器 → 偏好 → 查看内置日志`，点击「复制全部」即可获取柏宝箱读取桶键、写入前后组数、校验状态（`verified`）及生成保护队列记录。
 
 ## 更新日志
+
+### v3.5.4
+- 正式接入 **QR助手（`uhhhh15/QR`）** 官方第三方按钮 API（`window.qrAssistantExtensionApi`）：在启用「快速回复栏入口」时自动注册 `{ dom_id: 'stmgr-qr-btn', group_name: '脚本 & 正则管理器', button_name: '脚本 & 正则' }`，关闭入口或卸载扩展时自动移除，并与 `QR助手` 白名单显隐机制联动。
 
 ### v3.5.3
 - 增强对 `QR助手`（`uhhhh15/QR`）的快速回复栏兼容：`#qr--bar` 缺少 `.qr--buttons` 时自动补建 `#stmgr-qr-group.qr--buttons`，挂载后主动调用 `window.quickReplyMenu.applyWhitelistDOMChanges()` 触发识别。
