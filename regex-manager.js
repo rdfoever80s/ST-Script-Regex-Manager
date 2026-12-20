@@ -314,6 +314,17 @@
   let loadedOnce = false, baseRawSig = '', baseBbSig = '', mainDomValid = false, quickDomValid = false;
   let lastAppliedThemeSig = '';
   const _lastMatchedBbKey = new Map();
+  let _lastWrittenBbRef = null;
+  function _scanBbDiagnostic() {
+    const lsKeys = [];
+    try {
+      for (let i = 0; i < LS.length; i++) {
+        const k = LS.key(i) || '';
+        if (/baibai|bai.?bai|regex.?list|regex.?group/i.test(k)) lsKeys.push(k);
+      }
+    } catch {}
+    return { lsKeys: lsKeys.slice(0, 8) };
+  }
   const pendingDeleteFolderIds = new Map(); // folderStoreKey -> Set(folderId) 仅用于生成中/失败未确认写回柏宝箱时的防复活保护
   const pendingSwitchQueue = new Map(); // `${sc}|${ow}|${id}` -> { id, checked, scope, owner, name }
   let pendingBbWrite = null; // { sc, ow }
@@ -805,10 +816,30 @@
         rxLog('INFO', `柏宝箱无需写入 (${bucketKey}): 内容未变化`, { groups: nextGroups.length });
         return { ok: true, reason: 'unchanged', bucketKey, groupCount: nextGroups.length, removedConfirmed: true };
       }
-      data.scopes[bucketKey] = { ...prevBucket, groups: nextGroups, scripts: nextScripts };
-      // 保留柏宝箱原有存储格式（字符串或对象），未知类型默认写入 JSON 字符串兼容多数版本
-      const nextRaw = (wasString || raw === undefined) ? JSON.stringify(data) : data;
-      bb.regexListGroups = nextRaw;
+      // 保留柏宝箱原有存储格式；当为对象时原地修改数组与 scripts 属性，避免断开柏宝箱内部持有的旧对象引用导致被回写覆盖
+      let nextRaw;
+      if (!wasString && raw && typeof raw === 'object') {
+        if (!raw.scopes || typeof raw.scopes !== 'object') raw.scopes = {};
+        if (!raw.scopes[bucketKey] || typeof raw.scopes[bucketKey] !== 'object') raw.scopes[bucketKey] = {};
+        const liveBucket = raw.scopes[bucketKey];
+        if (Array.isArray(liveBucket.groups)) {
+          liveBucket.groups.splice(0, liveBucket.groups.length, ...nextGroups);
+        } else {
+          liveBucket.groups = nextGroups;
+        }
+        if (liveBucket.scripts && typeof liveBucket.scripts === 'object') {
+          for (const k of Object.keys(liveBucket.scripts)) delete liveBucket.scripts[k];
+          Object.assign(liveBucket.scripts, nextScripts);
+        } else {
+          liveBucket.scripts = nextScripts;
+        }
+        nextRaw = raw;
+      } else {
+        data.scopes[bucketKey] = { ...prevBucket, groups: nextGroups, scripts: nextScripts };
+        nextRaw = JSON.stringify(data);
+        bb.regexListGroups = nextRaw;
+      }
+      _lastWrittenBbRef = nextRaw;
       // 写后校验：确认内存中实际读取到的柏宝箱分组数量已更新
       let verified = false;
       try {
@@ -824,8 +855,22 @@
         _lastBbKey = fk;
         _lastBbSig = nextBucketSig;
       }
-      try { ctx.saveSettingsDebounced?.(); } catch {}
-      rxLog(verified ? 'INFO' : 'ERR', `柏宝箱写入 (${bucketKey}): ${prevGroups.length} → ${nextGroups.length} 组`, { verified, wasString });
+      let saveMode = 'none';
+      try {
+        if (typeof ctx.saveSettingsDebounced?.flush === 'function') {
+          ctx.saveSettingsDebounced();
+          ctx.saveSettingsDebounced.flush();
+          saveMode = 'flush';
+        } else if (typeof ctx.saveSettings === 'function') {
+          ctx.saveSettings();
+          saveMode = 'saveSettings';
+        } else if (typeof ctx.saveSettingsDebounced === 'function') {
+          ctx.saveSettingsDebounced();
+          saveMode = 'debounced';
+        }
+      } catch (se) { saveMode = 'err:' + (se?.message || se); }
+      const diag = _scanBbDiagnostic();
+      rxLog(verified ? 'INFO' : 'ERR', `柏宝箱写入 (${bucketKey}): ${prevGroups.length} → ${nextGroups.length} 组`, { verified, wasString, inPlace: !wasString && raw && typeof raw === 'object', saveMode, lsKeys: diag.lsKeys });
       return { ok: verified, reason: verified ? 'written' : 'verify_failed', bucketKey, groupCount: nextGroups.length, removedConfirmed: verified };
     } catch (e) {
       rxLog('ERR', '回写柏宝箱分组失败', String(e?.message || e));
@@ -840,7 +885,8 @@
       const bucket = matchedKey && data?.scopes?.[matchedKey] ? data.scopes[matchedKey] : null;
       if (!bucket || !Array.isArray(bucket.groups)) return null;
       _lastMatchedBbKey.set(folderStoreKey(sc, ow), matchedKey);
-      rxLog('INFO', `读取柏宝箱 (${matchedKey}): ${bucket.groups.length} 组`);
+      const refChanged = _lastWrittenBbRef !== null && raw !== _lastWrittenBbRef;
+      rxLog(refChanged ? 'WARN' : 'INFO', `读取柏宝箱 (${matchedKey}): ${bucket.groups.length} 组`, refChanged ? { refReplaced: true, wasString: typeof raw === 'string' } : undefined);
       const scriptsMeta = bucket.scripts && typeof bucket.scripts === 'object' ? bucket.scripts : {};
       const oldById = new Map((existingFolders || []).map(f => [f.id, f]));
       const oldByName = new Map((existingFolders || []).map(f => [f.name, f]));
@@ -4161,5 +4207,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.3.5 已加载');
+  rxLog('INFO', '正则管理器 v3.3.6 已加载');
 })();

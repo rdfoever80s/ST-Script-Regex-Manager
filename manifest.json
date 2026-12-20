@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.3.5",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.5：在偏好设置最底部新增内置运行日志查看器（支持复制全部/清空/刷新及生成保护状态显示），免开控制台排查柏宝箱读写与开关同步。"
+  "version": "3.3.6",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.6：针对柏宝箱对象格式（wasString:false）改为原地修改 groups/scripts 数组与属性，避免断开柏宝箱内部引用导致已删分组被外部回写覆盖；写入后优先立即 flush 保存并在内置日志中记录保存方式、对象引用变化与关联 localStorage 键名。"
 }
