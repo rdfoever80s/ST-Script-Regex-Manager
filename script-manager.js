@@ -821,7 +821,15 @@
     const box = h('div', { class: 'scrmgr-box' + (opt.wide ? ' wide' : '') + (opt.tall ? ' tall' : '') }, [
       h('div', { class: 'scrmgr-mh' }, [h('b', {}, title), headActions]),
       h('div', { class: 'scrmgr-mb' + (opt.bodyClass ? ' ' + opt.bodyClass : '') }, body),
-      h('div', { class: 'scrmgr-mf' }, actions.map(a => h('button', { class: 'scrmgr-b ' + (a.cls || ''), onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); } }, a.text))),
+      h('div', { class: 'scrmgr-mf' }, actions.map(a => h('button', { class: 'scrmgr-b ' + (a.cls || ''), onclick: async ev => {
+          const bt = ev?.currentTarget; if (bt?.dataset.busy) return; if (bt) bt.dataset.busy = '1';
+          try {
+            if (a.closeFirst) { close(); await new Promise(r => P.requestAnimationFrame(() => setTimeout(r, 0))); if (a.fn) await a.fn(); return; }
+            if (a.fn && (await a.fn()) === false) return;
+          } catch (e) { console.error('[scrmgr] 弹窗按钮执行出错：', e); try { toast('操作出错：' + (e?.message || e), true, 4200); } catch {} }
+          finally { if (bt) delete bt.dataset.busy; }
+          close();
+        } }, a.text))),
     ]);
     mask.append(box); host().append(mask); if (opt.live) liveViews.add(opt.live); return { close, box };
   }
@@ -2481,6 +2489,8 @@
   function render() {
     if (!el.list) return;
     if (quickOn()) return renderQuick();
+    // 面板没打开 / 仅作为「外观·悬浮球」弹窗的承载层时，主列表不可见：跳过整表重建（open() 打开时会自行 renderTabs + render）。
+    if (!el.cnt || !el.root.classList.contains('on') || el.root.classList.contains('stmgr-overlay-only')) return;
     mainRowById.clear();
     const vc = S.vm.main;
     // 位置调整（上移/下移/拖动）改的是真实顺序；筛选、倒序、按序号/启用状态排序时，
@@ -3017,7 +3027,7 @@
     controls.addEventListener('input', queuePreview); controls.addEventListener('change', queuePreview);
     controls.prepend(h('div', { class: 'scrmgr-pvwrap' }, pv)); drawPresets(); preview();
     appearancePreviewRefresh = preview;
-    modal('外观与材质', controls, [{ text: '取消' }, { text: '应用', cls: 'pri', fn: () => { Object.assign(S, { posterTheme, borders: { ...borders }, activePreset, sbStyle: posterTheme ? 'wide' : S.sbStyle, sbFloat: posterTheme ? true : S.sbStyle !== 'dock', theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value }); save(); applyTheme(); render(); updBar(); toast('外观设置已应用'); } }], { wide: true, onClose: () => { if (appearancePreviewRefresh === preview) appearancePreviewRefresh = null; } });
+    modal('外观与材质', controls, [{ text: '取消' }, { text: '应用', cls: 'pri', closeFirst: true, fn: () => { Object.assign(S, { posterTheme, borders: { ...borders }, activePreset, sbStyle: posterTheme ? 'wide' : S.sbStyle, sbFloat: posterTheme ? true : S.sbStyle !== 'dock', theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value }); save(); applyTheme(); render(); updBar(); toast('外观设置已应用'); } }], { wide: true, onClose: () => { if (appearancePreviewRefresh === preview) appearancePreviewRefresh = null; } });
   }
 
   if (S.sticky === undefined) S.sticky = true;
@@ -4730,5 +4740,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.2.1）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.3.0）已加载');
 })();

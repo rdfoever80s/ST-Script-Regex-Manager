@@ -158,7 +158,8 @@
   const VMD = () => ({ filter: 'all', order: 'native', dir: 'asc' });
   S.vm = { main: Object.assign(VMD(), S.vm?.main), quick: Object.assign(VMD(), S.vm?.quick) };
   if (!Array.isArray(S.qbar)) S.qbar = ['beauty', 'save', 'undo'];
-  if (!Array.isArray(S.sbBar)) S.sbBar = ['create', 'import', 'selExpand', 'range'];
+  if (!Array.isArray(S.sbBar)) S.sbBar = ['new', 'import', 'selExpand', 'range'];
+  else S.sbBar = S.sbBar.map(k => (k === 'create' ? 'new' : k)); // 旧默认值键名写错，导致底栏没有「新建正则」
   if (!Array.isArray(S.toolExternal)) S.toolExternal = ['beauty', 'filter', 'direction', 'viewSettings'];
   if (!S.qview || typeof S.qview !== 'object') S.qview = { filter: true, dir: true, gear: true };
   if (!Array.isArray(S.presets)) S.presets = [];
@@ -309,7 +310,7 @@
   let seqMax = Object.values(seq).reduce((m, v) => { const n = Number(v); return Number.isFinite(n) && n > m ? n : m; }, 0);
   let treeIndex = new Map(), regexCount = 0, folderCount = 0, matchIds = [];
   let baseScope = 'global', baseOwner = '', loadFail = false;
-  let baseMap = new Map(), baseSigMap = new Map(), baseOrder = [], baseFoldersSig = '', baseFullSig = '';
+  let baseMap = new Map(), baseOrder = [], baseFoldersSig = '', baseGroupOf = new Map();
   let rangePick = 0, rangeHead = '', dragging = false;
   let filePickerActive = false, activeFilePickerInput = null, activeFilePickerCleanup = null;
   let menuId = '', sbMore = false;
@@ -353,7 +354,23 @@
     !!r.destination?.display, !!r.destination?.prompt,
     r.min_depth ?? null, r.max_depth ?? null,
   ]);
-  const listSig = arr => JSON.stringify(arr.map(rxSig));
+  // 逐字段比较（字符串引用相同时是 O(1)），比 JSON.stringify 整条正则快一个数量级；几百条带大段 HTML 的美化正则也不卡。
+  const rxEq = (a, b) => {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    const as = a.source || {}, bs = b.source || {}, ad = a.destination || {}, bd = b.destination || {};
+    return a.id === b.id && !!a.enabled === !!b.enabled && !!a.run_on_edit === !!b.run_on_edit
+      && regexName(a) === regexName(b)
+      && String(a.find_regex ?? '') === String(b.find_regex ?? '')
+      && String(a.replace_string ?? '') === String(b.replace_string ?? '')
+      && trimToStr(a.trim_strings) === trimToStr(b.trim_strings)
+      && !!as.user_input === !!bs.user_input && !!as.ai_output === !!bs.ai_output && !!as.slash_command === !!bs.slash_command
+      && !!as.world_info === !!bs.world_info && !!as.reasoning === !!bs.reasoning
+      && !!ad.display === !!bd.display && !!ad.prompt === !!bd.prompt
+      && (a.min_depth ?? null) === (b.min_depth ?? null) && (a.max_depth ?? null) === (b.max_depth ?? null);
+  };
+  // 酒馆里的正则在本次读取后是否被外部改过（顺序、数量、任一字段）
+  const sameAsBase = list => list.length === baseOrder.length && list.every((r, i) => r.id === baseOrder[i] && rxEq(cloneRegex(r), baseMap.get(r.id)));
   const assignSeq = n => { if (n?.id && !(n.id in seq)) { seq[n.id] = ++seqMax; return true; } return false; };
   const sh = t => t.map(n => n.type === 'folder' ? { ...n, scripts: n.scripts.map(s => cloneRegex(s)) } : cloneRegex(n));
   const flat = t => {
@@ -418,16 +435,48 @@
     return out.map(r => r.node.id);
   };
 
+  const snapGroupOf = () => {
+    const m = new Map();
+    for (const n of trees) if (n.type === 'folder') for (const x of n.scripts) m.set(x.id, n.id);
+    return m;
+  };
+  // 推送给酒馆的正则顺序：以酒馆原顺序为骨架；仍在原分组里的条目按分组内的新顺序重新占位；
+  // 换组的条目保持原位；新建条目放到界面上它前一条的后面。这样「分组」不会悄悄改变正则执行顺序。
+  function buildSaveOrder() {
+    const cur = flatNodes(trees), byId = new Map(cur.map(r => [r.id, r]));
+    const out = baseOrder.filter(id => byId.has(id));
+    for (const n of trees) {
+      if (n.type !== 'folder') continue;
+      const members = n.scripts.filter(x => baseGroupOf.get(x.id) === n.id && out.includes(x.id)).map(x => x.id);
+      if (members.length < 2) continue;
+      const mset = new Set(members);
+      const slots = []; out.forEach((id, i) => { if (mset.has(id)) slots.push(i); });
+      slots.forEach((pos, k) => { out[pos] = members[k]; });
+    }
+    const have = new Set(out);
+    let prev = null;
+    for (const r of cur) {
+      if (!have.has(r.id)) {
+        const at = prev ? out.indexOf(prev) + 1 : 0;
+        out.splice(at, 0, r.id); have.add(r.id);
+      }
+      prev = r.id;
+    }
+    return out.map(id => byId.get(id));
+  }
+
   function calcDirty() {
     const added = [], modified = [], deleted = [], dirtyIds = new Set();
     const curList = flatNodes(trees);
     const curIds = new Set();
+    const baseIdx = new Map(baseOrder.map((id, i) => [id, i]));
     for (const r of curList) {
       curIds.add(r.id);
-      if (!baseSigMap.has(r.id)) {
+      const br = baseMap.get(r.id);
+      if (!br) {
         added.push(r);
         dirtyIds.add(r.id);
-      } else if (rxSig(r) !== baseSigMap.get(r.id)) {
+      } else if (!rxEq(r, br)) {
         modified.push(r);
         dirtyIds.add(r.id);
       }
@@ -438,9 +487,20 @@
         if (old) deleted.push(old);
       }
     }
-    const commonCur = curList.filter(r => baseSigMap.has(r.id)).map(r => r.id);
-    const commonBase = baseOrder.filter(id => curIds.has(id));
-    const reordered = commonCur.length === commonBase.length && commonCur.some((id, i) => id !== commonBase[i]);
+    // 分组只是显示层：条目换组 / 新建分组 / 柏宝箱分组展开后的顺序，都不算「执行顺序被改」。
+    // 只有「仍在原分组里的条目」彼此之间的先后顺序变了，才算重排。
+    let reordered = false;
+    for (const n of trees) {
+      if (n.type !== 'folder' || reordered) continue;
+      let last = -1;
+      for (const x of n.scripts) {
+        if (baseGroupOf.get(x.id) !== n.id) continue;
+        const bi = baseIdx.get(x.id);
+        if (bi === undefined) continue;
+        if (bi < last) { reordered = true; break; }
+        last = bi;
+      }
+    }
     const folderChanged = folderSig(trees) !== baseFoldersSig;
     const count = added.length + modified.length + deleted.length + (reordered ? 1 : 0);
     dirtyInfo = { count, added, modified, deleted, reordered, folderChanged, dirtyIds };
@@ -653,9 +713,7 @@
         return c;
       });
       baseMap = new Map(normalized.map(r => [r.id, cloneRegex(r)]));
-      baseSigMap = new Map(normalized.map(r => [r.id, rxSig(r)]));
       baseOrder = normalized.map(r => r.id);
-      baseFullSig = listSig(normalized);
       baseScope = sc; baseOwner = ow; loadFail = false;
 
       // 合并分组：优先读取本地虚拟分组；若当前范围尚未建立本地分组，自动只读导入柏宝箱（baiBaiToolkit.regexListGroups）
@@ -688,6 +746,7 @@
       for (const r of normalized) if (!used.has(r.id)) next.push(r);
       trees = ensureDefaultGroup(next);
       baseFoldersSig = folderSig(trees);
+      baseGroupOf = snapGroupOf();
       undo = [];
       sel.clear();
       rebuildIndex();
@@ -730,7 +789,9 @@
   function doUndo() {
     const prev = undo.pop();
     if (!prev) return toast('没有可撤销的操作');
+    const prevFSig = folderSig(trees);
     trees = prev;
+    if (folderSig(trees) !== prevFSig) { saveFolderLayout(trees, baseScope, baseOwner); baseFoldersSig = folderSig(trees); }
     rebuildIndex();
     pruneSelection();
     syncDirtyUI();
@@ -744,7 +805,7 @@
     if (!loc || loc.isFolder) return;
     const node = loc.node;
     const beauty = isDisplayOnly(node);
-    const existsInBase = baseSigMap.has(id);
+    const existsInBase = baseMap.has(id);
 
     if (beauty && S.instantBeauty !== false && existsInBase) {
       try {
@@ -758,8 +819,7 @@
         await replaceTavernRegexes(nextFresh, scopeOpt(baseScope));
         node.enabled = checked;
         const baseObj = baseMap.get(id);
-        if (baseObj) { baseObj.enabled = checked; baseSigMap.set(id, rxSig(baseObj)); }
-        try { baseFullSig = listSig(getTavernRegexes(scopeOpt(baseScope)).map(cloneRegex)); } catch {}
+        if (baseObj) baseObj.enabled = checked;
         // 只更新该行视觉状态，避免重建长列表
         for (const rowEl of [mainRowById.get(id), quickRowById.get(id)]) {
           if (rowEl) {
@@ -795,7 +855,7 @@
       stage(t => { const l = locate(t, fid); if (l) l.node.enabled = checked; return `已${checked ? '启用' : '禁用'}空分组`; });
       return;
     }
-    const allDisplaySaved = S.instantBeauty !== false && f.scripts.every(s => isDisplayOnly(s) && baseSigMap.has(s.id));
+    const allDisplaySaved = S.instantBeauty !== false && f.scripts.every(s => isDisplayOnly(s) && baseMap.has(s.id));
     if (allDisplaySaved) {
       try {
         const ids = new Set(f.scripts.map(s => s.id));
@@ -806,9 +866,8 @@
         f.scripts.forEach(s => {
           s.enabled = checked;
           const b = baseMap.get(s.id);
-          if (b) { b.enabled = checked; baseSigMap.set(s.id, rxSig(b)); }
+          if (b) b.enabled = checked;
         });
-        try { baseFullSig = listSig(getTavernRegexes(scopeOpt(baseScope)).map(cloneRegex)); } catch {}
         syncDirtyUI();
         render();
         toast(`✓ 已实时${checked ? '启用' : '禁用'}分组「${f.name}」（纯显示项）`);
@@ -858,21 +917,19 @@
       if (curOwner !== baseOwner) {
         return toast('当前预设或角色卡已切换，已阻止覆盖，请先刷新', true, 5000);
       }
-      const freshSig = listSig(fresh.map(cloneRegex));
-      if (baseFullSig && freshSig !== baseFullSig) {
+      if (baseOrder.length && !sameAsBase(fresh)) {
         const overwrite = await confirmBox([
           h('div', { class: 'rxmgr-meta', style: 'line-height:1.7' }, '检测到酒馆里的正则在本次打开后已被外部修改过。继续保存将用本管理器的草稿覆盖酒馆中的对应范围，建议先刷新核对。'),
         ], '仍要覆盖保存', true, '外部变更提醒');
         if (!overwrite) return;
       }
-      const out = flatNodes(trees).map(r => cloneRegex(r));
+      const out = buildSaveOrder().map(r => cloneRegex(r));
       await replaceTavernRegexes(out, scopeOpt(baseScope));
       saveFolderLayout(trees, baseScope, baseOwner);
       baseMap = new Map(out.map(r => [r.id, cloneRegex(r)]));
-      baseSigMap = new Map(out.map(r => [r.id, rxSig(r)]));
       baseOrder = out.map(r => r.id);
-      baseFullSig = listSig(out);
       baseFoldersSig = folderSig(trees);
+      baseGroupOf = snapGroupOf();
       undo = [];
       syncDirtyUI();
       render();
@@ -905,7 +962,15 @@
     const box = h('div', { class: 'rxmgr-box' + (opt.wide ? ' wide' : '') + (opt.tall ? ' tall' : '') }, [
       h('div', { class: 'rxmgr-mh' }, [h('b', {}, title), headActions]),
       h('div', { class: 'rxmgr-mb' + (opt.bodyClass ? ' ' + opt.bodyClass : '') }, body),
-      h('div', { class: 'rxmgr-mf' }, actions.map(a => h('button', { class: 'rxmgr-b ' + (a.cls || ''), onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); } }, a.text))),
+      h('div', { class: 'rxmgr-mf' }, actions.map(a => h('button', { class: 'rxmgr-b ' + (a.cls || ''), onclick: async ev => {
+          const bt = ev?.currentTarget; if (bt?.dataset.busy) return; if (bt) bt.dataset.busy = '1';
+          try {
+            if (a.closeFirst) { close(); await new Promise(r => P.requestAnimationFrame(() => setTimeout(r, 0))); if (a.fn) await a.fn(); return; }
+            if (a.fn && (await a.fn()) === false) return;
+          } catch (e) { console.error('[rxmgr] 弹窗按钮执行出错：', e); try { toast('操作出错：' + (e?.message || e), true, 4200); } catch {} }
+          finally { if (bt) delete bt.dataset.busy; }
+          close();
+        } }, a.text))),
     ]);
     mask.append(box); host().append(mask); if (opt.live) liveViews.add(opt.live); return { close, box };
   }
@@ -1103,11 +1168,11 @@
     if (!ids.length) return toast('先勾选正则');
     const ok = await confirmBox([
       h('div', { class: 'rxmgr-meta', style: 'margin-bottom:6px' }, `将暂存删除 ${ids.length} 条正则。点顶部「总保存」前不会真正从酒馆删除。`),
-      h('div', { style: 'max-height:42dvh;overflow:auto' }, ids.map(id => {
+      h('div', { style: 'max-height:42dvh;overflow:auto' }, [...ids.slice(0, 150).map(id => {
         const n = locate(trees, id).node;
         const km = KIND_META[regexKind(n)];
         return h('div', { class: 'rxmgr-gi' }, [h('span', { class: 'rxmgr-bd ' + km.cls }, km.text), h('span', { style: 'flex:1;min-width:0;word-break:break-all' }, regexName(n))]);
-      })),
+      }), ids.length > 150 ? h('div', { class: 'rxmgr-meta', style: 'padding:6px 2px' }, `…另有 ${ids.length - 150} 条未列出`) : null]),
     ], '暂存删除', true, '确认删除');
     if (!ok) return;
     stage(t => {
@@ -1162,7 +1227,9 @@
         if (ck) { ck.checked = n.scripts.length ? c === n.scripts.length : sel.has(n.id); ck.indeterminate = c > 0 && c < n.scripts.length; }
       } else sync(n.id, sel.has(n.id));
     }
-    updBar();
+    // 只有「有选中 / 没选中」切换时才重建底栏；已在选择状态下只改计数，勾选更跟手。
+    const cnt = el.sb && el.sb.querySelector('.rxmgr-selcnt');
+    if (sel.size && cnt && updBar._mode === 1) cnt.textContent = `已选 ${sel.size}`; else updBar();
   }
   function handleCheck(id, checked) {
     if (!rangePick) { checked ? sel.add(id) : sel.delete(id); refreshSel(); return; }
@@ -1587,16 +1654,42 @@
     }
   }
 
+  // 分帧铺列表：首屏同步画出，剩余的从下一帧起每帧补一批；期间再次渲染会取消上一次未完成的补画。
+  // 几百条正则时不再「点一下卡一两秒」。jobs 是一串「生成一行 DOM」的函数。
+  const listPaint = new WeakMap();
+  function paintList(listEl, jobs, st, onFirst, onDone) {
+    const token = {}; listPaint.set(listEl, token);
+    listEl.textContent = '';
+    let i = 0;
+    const flush = n => {
+      const frag = D.createDocumentFragment();
+      for (; i < jobs.length && n > 0; i++, n--) { const node = jobs[i](); if (node) frag.append(node); }
+      listEl.append(frag);
+    };
+    flush(Math.max(36, Math.ceil(((st || 0) + (listEl.clientHeight || 700) * 1.5) / 30)));
+    if (st) listEl.scrollTop = st;
+    if (onFirst) onFirst();
+    if (i >= jobs.length) { if (onDone) onDone(); return; }
+    const step = () => {
+      if (listPaint.get(listEl) !== token) return;
+      flush(90);
+      if (i < jobs.length) P.requestAnimationFrame(step); else if (onDone) onDone();
+    };
+    P.requestAnimationFrame(step);
+  }
+
   function render() {
     if (!el.list) return;
     if (quickOn()) return renderQuick();
+    if (!el.root.classList.contains('on')) return; // 面板没打开时不白白重建列表（open() 会自己渲染）
     mainRowById.clear();
     const vc = S.vm.main;
     moveLock = viewOrderMismatch(vc) || vc.filter !== 'all';
     const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
     const st = el.list.scrollTop, qq = q.trim().toLowerCase();
-    const frag = D.createDocumentFragment(); el.list.textContent = ''; matchIds = [];
-    const beautyCount = flatNodes(trees).filter(isBeauty).length;
+    const jobs = []; matchIds = [];
+    let beautyCount = 0;
+    for (const n of trees) { if (n.type === 'folder') { for (const x of n.scripts) if (isBeauty(x)) beautyCount++; } else if (isBeauty(n)) beautyCount++; }
     el.cnt.textContent = `${regexCount} 条正则 · ${beautyCount} 条美化`;
 
     for (let i = 0; i < vt.length; i++) {
@@ -1612,35 +1705,44 @@
         }
         if (qq && !fm && !kids.length) continue;
         const tg = () => { if (S.accordion && !open) S.open = {}; S.open[f.id] = !open; save(); render(); };
-        let r;
-        r = h('div', { class: 'rxmgr-row fd' + (f.enabled === false ? ' off' : ''), 'data-id': f.id, style: okColor(f.color) ? `--rxmgr-row-accent:${f.color}` : '' }, [
-          hdl(f.id, () => r),
-          h('input', { type: 'checkbox', class: 'rxmgr-ck', checked: f.scripts.length ? selectedCount === f.scripts.length : sel.has(f.id), indeterminate: selectedCount > 0 && selectedCount < f.scripts.length, onchange: e => { (f.scripts.length ? f.scripts.map(x => x.id) : [f.id]).forEach(id => e.target.checked ? sel.add(id) : sel.delete(id)); refreshSel(); } }),
-          h('button', { class: 'rxmgr-chev', onclick: tg, 'aria-label': open ? '收起' : '展开' }, folderChevron(open)),
-          h('div', { class: 'rxmgr-nm', onclick: tg }, [h('div', { class: 'n' }, [fIcon(f), ' ', ...hlNodes(f.name || '', q)]), h('div', { class: 'rxmgr-meta' }, `${f.scripts.length} 条正则`)]),
-          ...rowTools(f.id, i === 0, i === vt.length - 1, () => dlgFolder(f.id), () => dlgDelFolder(f.id)),
-          S.qDel ? h('button', { class: 'rxmgr-qic', style: 'color:#e74c3c;margin-right:2px', title: '删除分组', onclick: async e => { e.stopPropagation(); stage(t => { const l = locate(t, n.id); if (!l) return false; if (n.id === DEFAULT_GROUP_ID) { toast('默认分组不可删除', true); return false; } l.list.splice(l.idx, 1); if (l.node.scripts?.length) { const def = t.find(x => x.id === DEFAULT_GROUP_ID); if (def) def.scripts.push(...l.node.scripts); } return '已删除分组并同步'; }); } }, svgI('M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3')) : null, h('input', { type: 'checkbox', class: 'rxmgr-sw', title: '分组总开关（含非显示项时仅暂存）', checked: f.scripts.length ? f.scripts.some(x => !!x.enabled) : f.enabled !== false, onchange: e => toggleFolderSwitch(f.id, e.target.checked) }),
-          h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }),
-        ]);
-        mainRowById.set(f.id, r);
-        frag.append(r);
-        if (open) for (const [item, k] of kids) frag.append(row(item, true, k, f.scripts.length, false));
+        jobs.push(() => {
+          let r;
+          r = h('div', { class: 'rxmgr-row fd' + (f.enabled === false ? ' off' : ''), 'data-id': f.id, style: okColor(f.color) ? `--rxmgr-row-accent:${f.color}` : '' }, [
+            hdl(f.id, () => r),
+            h('input', { type: 'checkbox', class: 'rxmgr-ck', checked: f.scripts.length ? selectedCount === f.scripts.length : sel.has(f.id), indeterminate: selectedCount > 0 && selectedCount < f.scripts.length, onchange: e => { (f.scripts.length ? f.scripts.map(x => x.id) : [f.id]).forEach(id => e.target.checked ? sel.add(id) : sel.delete(id)); refreshSel(); } }),
+            h('button', { class: 'rxmgr-chev', onclick: tg, 'aria-label': open ? '收起' : '展开' }, folderChevron(open)),
+            h('div', { class: 'rxmgr-nm', onclick: tg }, [h('div', { class: 'n' }, [fIcon(f), ' ', ...hlNodes(f.name || '', q)]), h('div', { class: 'rxmgr-meta' }, `${f.scripts.length} 条正则`)]),
+            ...rowTools(f.id, i === 0, i === vt.length - 1, () => dlgFolder(f.id), () => dlgDelFolder(f.id)),
+            S.qDel ? h('button', { class: 'rxmgr-qic', style: 'color:#e74c3c;margin-right:2px', title: '删除分组', onclick: async e => { e.stopPropagation(); stage(t => { const l = locate(t, n.id); if (!l) return false; if (n.id === DEFAULT_GROUP_ID) { toast('默认分组不可删除', true); return false; } l.list.splice(l.idx, 1); if (l.node.scripts?.length) { const def = t.find(x => x.id === DEFAULT_GROUP_ID); if (def) def.scripts.push(...l.node.scripts); } return '已删除分组并同步'; }); } }, svgI('M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3')) : null,
+            h('input', { type: 'checkbox', class: 'rxmgr-sw', title: '分组总开关（含非显示项时仅暂存）', checked: f.scripts.length ? f.scripts.some(x => !!x.enabled) : f.enabled !== false, onchange: e => toggleFolderSwitch(f.id, e.target.checked) }),
+            h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }),
+          ]);
+          mainRowById.set(f.id, r);
+          return r;
+        });
+        for (const [item, k] of kids) jobs.push(() => row(item, true, k, f.scripts.length, false));
       } else if (rowVisible(n, qq, 'all')) {
         matchIds.push(n.id);
-        frag.append(row(n, false, i, vt.length, true));
+        jobs.push(() => row(n, false, i, vt.length, true));
       }
     }
-    if (loadFail) frag.append(h('div', { class: 'rxmgr-empty' }, btn('重试读取', () => { load(); render(); }, 'pri')));
-    else if (!frag.childNodes.length) frag.append(h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '当前范围没有美化正则（仅影响显示）' : qq ? '没有匹配的正则' : '这里还没有正则'));
-    el.list.append(frag);
-    syncFolderRefraction(el.list);
-    const openRow = menuId && trayItems.has(menuId) && mainRowById.get(menuId);
-    if (openRow) openRow.after(makeTray(menuId)); else menuId = '';
-    el.list.scrollTop = st;
-    updBar();
-    syncDirtyUI();
-    syncExpandBtns();
-    if (el.stuck) { el.stuck.dataset.id = ''; updStuck(); }
+    if (loadFail) jobs.push(() => h('div', { class: 'rxmgr-empty' }, btn('重试读取', () => { load(); render(); }, 'pri')));
+    else if (!jobs.length) jobs.push(() => h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '当前范围没有美化正则（仅影响显示）' : qq ? '没有匹配的正则' : '这里还没有正则'));
+    paintList(el.list, jobs, st, () => {
+      syncFolderRefraction(el.list);
+      updBar();
+      syncDirtyUI();
+      syncExpandBtns();
+      if (el.stuck) { el.stuck.dataset.id = ''; updStuck(); }
+    }, () => {
+      syncFolderRefraction(el.list);
+      const openRow = menuId && trayItems.has(menuId) && mainRowById.get(menuId);
+      if (openRow) { if (!el.list.querySelector('.rxmgr-tray[data-tray]')) openRow.after(makeTray(menuId)); } else menuId = '';
+      updStuck();
+    });
+    // 首屏阶段若托盘所在行已经出现，立即补上，避免闪一下
+    const early = menuId && trayItems.has(menuId) && mainRowById.get(menuId);
+    if (early && !el.list.querySelector('.rxmgr-tray[data-tray]')) early.after(makeTray(menuId));
   }
 
   // ---------- 底部栏与标签栏 ----------
@@ -1859,6 +1961,7 @@
   }
   function updBar() {
     if (!el.sb) return;
+    updBar._mode = sel.size ? 1 : 0;
     el.sb.textContent = ''; el.sb.style.display = 'flex';
     el.sb.classList.toggle('is-float', S.sbStyle !== 'dock');
     el.sb.classList.toggle('is-wide', S.sbStyle === 'wide');
@@ -1874,7 +1977,7 @@
       rxWatchFade(box); rxQueueFade(box);
     } else {
       el.sb.append(h('div', { class: 'rxmgr-sbr selected' }, [
-        h('b', {}, `已选 ${sel.size}`),
+        h('b', { class: 'rxmgr-selcnt' }, `已选 ${sel.size}`),
         btn('全选', () => { matchIds.forEach(i => sel.add(i)); refreshSel(); }),
         btn('反选', () => { matchIds.forEach(i => sel.has(i) ? sel.delete(i) : sel.add(i)); refreshSel(); }),
         btn('清除', () => { sel.clear(); refreshSel(); }),
@@ -2083,7 +2186,7 @@
       lbl('底栏样式'), sbStyle,
       lbl('列表字号'), h('div', { class: 'rxmgr-fl-rg' }, [fontIn, fontOut]),
     ]), [{ text: '取消', fn: () => applyListFontSize(fontSize) }, {
-      text: '应用', cls: 'pri', fn: () => {
+      text: '应用', cls: 'pri', closeFirst: true, fn: () => {
         Object.assign(S, {
           theme: theme.value, material: mat.value, glassOpacity: Number(opIn.value), glassBlur: Number(blIn.value),
           borders: { ...bds }, posterTheme: posterCk.checked, ctl: ctl.value, sbStyle: sbStyle.value, sbFloat: sbStyle.value !== 'dock',
@@ -2801,12 +2904,12 @@
     ], { wide: true, tall: true, bodyClass: 'rxmgr-tool-external-scroll' });
   }
   function renderQuick() {
-    if (!el.qlist) return;
+    if (!el.qlist || !quickOn()) return; // 快捷面板没打开时不重建（openQuick() 会自己渲染）
     quickRowById.clear();
     const vc = S.vm.quick;
     const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
     const st = el.qlist.scrollTop, k = qq2.trim().toLowerCase();
-    const frag = D.createDocumentFragment(); el.qlist.textContent = ''; el.qtabs.textContent = '';
+    const jobs = []; el.qtabs.textContent = '';
     [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'rxmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
     const qvCfg = rxQView();
     const vwBtns = [
@@ -2818,27 +2921,27 @@
     if (el.qsearchBox) el.qsearchBox.style.display = S.qsearch === false ? 'none' : '';
     if (el.qft) { const kb = el.qft.querySelector('[data-k="beauty"]'); if (kb) kb.classList.toggle('on', vc.filter === 'beauty'); }
     for (const n of vt) {
-      if (n.type !== 'folder') { if (rowVisible(n, k, 'all')) frag.append(qRow(n, false)); continue; }
+      if (n.type !== 'folder') { if (rowVisible(n, k, 'all')) jobs.push(() => qRow(n, false)); continue; }
       const fm = !k || (n.name || '').toLowerCase().includes(k), isOpen = k ? true : !!S.open[n.id];
       const kids = n.scripts.filter(s => fm || rowVisible(s, k, 'all'));
       if (!fm && !kids.length) continue;
       const tg = () => { if (S.accordion && !isOpen) S.open = {}; S.open[n.id] = !isOpen; save(); renderQuick(); };
-      const fr = h('div', { class: 'rxmgr-row fd', 'data-id': n.id, style: okColor(n.color) ? `--rxmgr-row-accent:${n.color}` : '' }, [
+      jobs.push(() => { const fr = h('div', { class: 'rxmgr-row fd', 'data-id': n.id, style: okColor(n.color) ? `--rxmgr-row-accent:${n.color}` : '' }, [
         h('button', { class: 'rxmgr-chev', onclick: tg }, folderChevron(isOpen)),
         h('div', { class: 'rxmgr-nm', onclick: tg }, h('div', { class: 'n' }, [fIcon(n), ' ', ...hlNodes(n.name || '', qq2), `（${n.scripts.length}）`])),
         h('input', { type: 'checkbox', class: 'rxmgr-sw', title: '分组总开关（含非显示项时仅暂存）', checked: n.scripts.length ? n.scripts.some(x => !!x.enabled) : n.enabled !== false, onchange: e => toggleFolderSwitch(n.id, e.target.checked) }),
         h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }),
       ]);
-      quickRowById.set(n.id, fr); frag.append(fr);
-      if (isOpen) for (const s of kids) frag.append(qRow(s, true));
+      quickRowById.set(n.id, fr); return fr; });
+      if (isOpen) for (const s of kids) jobs.push(() => qRow(s, true));
     }
-    if (!frag.childNodes.length) frag.append(h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '没有美化正则' : '没有匹配的正则'));
-    el.qlist.append(frag);
-    syncFolderRefraction(el.qlist);
-    el.qlist.scrollTop = st;
-    paintQuickBar();
-    applyTopToolsVisibility();
-    syncDirtyUI();
+    if (!jobs.length) jobs.push(() => h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '没有美化正则' : '没有匹配的正则'));
+    paintList(el.qlist, jobs, st, () => {
+      syncFolderRefraction(el.qlist);
+      paintQuickBar();
+      applyTopToolsVisibility();
+      syncDirtyUI();
+    }, () => syncFolderRefraction(el.qlist));
   }
   function openQuick() {
     if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
@@ -3444,6 +3547,7 @@
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-tab-track .rxmgr-tab.on{border:0!important;background:rgba(255,255,255,.16)!important;box-shadow:none!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] :is(.rxmgr-b,.rxmgr-ar2,.rxmgr-qic){border-radius:999px!important;border:1px solid rgba(255,255,255,.1)!important;background:rgba(255,255,255,.06)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] :is(.rxmgr-b,.rxmgr-ar2,.rxmgr-qic):is(.on,.pri){background:color-mix(in srgb,var(--rxmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--rxmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--rxmgr-fg,#fff)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--rxmgr-acc) 22%,transparent),0 2px 10px color-mix(in srgb,var(--rxmgr-acc) 18%,transparent)!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-tab.on:not(.rxmgr-tab-track .rxmgr-tab){background:color-mix(in srgb,var(--rxmgr-acc) 26%,rgba(255,255,255,.10))!important;border-color:color-mix(in srgb,var(--rxmgr-acc) 68%,rgba(255,255,255,.28))!important;color:var(--rxmgr-fg,#fff)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-b.dng{background:rgba(217,83,79,.22)!important;border-color:rgba(217,83,79,.55)!important;color:#ffb4b2!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-b.dirty{background:color-mix(in srgb,var(--rxmgr-acc) 36%,rgba(255,255,255,.12))!important;border-color:var(--rxmgr-acc)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-poster=on] .rxmgr-row{border-radius:14px!important;background:rgba(255,255,255,.045)!important;border:1px solid rgba(255,255,255,.07)!important}
@@ -3536,7 +3640,8 @@
   const styleWatch = new P.MutationObserver(keepStyle); styleWatch.observe(D.head, { childList: true });
   const styleTimer = setInterval(keepStyle, 2500);
 
-  const sbx = searchBox('搜索名称或正则…', v => { q = v; render(); }, 'flex:1;min-width:120px');
+  let sbxTimer = 0;
+  const sbx = searchBox('搜索名称或正则…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 110 : 0); }, 'flex:1;min-width:120px');
   el.rangeBtn = btn('区间全选', toggleRangePick);
   el.sync = h('span', { class: 'rxmgr-sync' }, '✓ 已同步');
   el.saveBtn = btn('总保存', () => saveAll(false), 'rxmgr-save-btn');
@@ -3593,7 +3698,8 @@
   ]);
   el.root = h('dialog', { id: ROOT, popover: 'manual', onmousedown: e => { if (e.target === el.root) close(); }, oncancel: e => { e.preventDefault(); if (filePickerActive) { e.stopPropagation(); return; } close(); } }, [el.win]);
 
-  const qsb = searchBox('搜索名称…', v => { qq2 = v; renderQuick(); });
+  let qsbTimer = 0;
+  const qsb = searchBox('搜索名称…', v => { qq2 = v; clearTimeout(qsbTimer); qsbTimer = setTimeout(renderQuick, v ? 110 : 0); });
   el.qsearchBox = qsb.box;
   el.qsync = h('span', { class: 'rxmgr-sync' }, '✓ 已同步');
   el.qSaveBtn = btn('总保存', () => saveAll(false), 'rxmgr-save-btn');
@@ -3677,5 +3783,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  console.log('[正则管理器] v3.2.1 已加载');
+  console.log('[正则管理器] v3.3.0 已加载');
 })();

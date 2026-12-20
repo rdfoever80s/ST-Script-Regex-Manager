@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.2.1 */
+/* ST-Script-Regex-Manager v3.3.0 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -290,7 +290,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.2.1</b>
+        <b>脚本 &amp; 正则管理器 v3.3.0</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -337,5 +337,5 @@ import './regex-manager.js';
   setTimeout(boot, 1000);
   setTimeout(boot, 2500);
   setInterval(() => { syncBars(); mountExtensionSettings(); if (!isEnabled()) { const sb = document.getElementById('scrmgr-ball'); if (sb) sb.style.display = 'none'; } }, 2000);
-  console.log('[脚本&正则管理器] v3.2.1 已加载');
+  console.log('[脚本&正则管理器] v3.3.0 已加载');
 })();
