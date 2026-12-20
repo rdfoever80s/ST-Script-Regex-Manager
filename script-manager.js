@@ -6,8 +6,6 @@
   const getScriptTrees = (...a) => (window.TavernHelper && typeof window.TavernHelper.getScriptTrees === 'function') ? window.TavernHelper.getScriptTrees(...a) : [];
   const replaceScriptTrees = (...a) => (window.TavernHelper && typeof window.TavernHelper.replaceScriptTrees === 'function') ? window.TavernHelper.replaceScriptTrees(...a) : Promise.resolve();
   const getScriptId = () => 'st-script-regex-manager';
-  const appendInexistentScriptButtons = () => {};
-  const eventOnButton = () => {};
   const eventOn = (ev, fn) => { try { window.SillyTavern?.getContext?.()?.eventSource?.on?.(ev, fn); } catch {} };
   const tavern_events = new Proxy({}, { get: (_, k) => window.SillyTavern?.getContext?.()?.event_types?.[k] || window.tavern_events?.[k] || k });
   const getCurrentCharacterName = () => { try { return window.TavernHelper?.getCurrentCharacterName?.() ?? window.SillyTavern?.getContext?.()?.name2 ?? ''; } catch { return ''; } };
@@ -4216,105 +4214,134 @@
       if (!el.root.classList.contains('on')) ballOpen();
     });
   }
-  const QR_BTN_ID = 'stmgr-qr-btn';
-  let _qrWatch = null;
+  const QR_BTN_ID = 'stmgr-qr-btn', QR_GRP_ID = 'stmgr-qr-group';
+  let _qrWatch = null, _qrBarObs = null, _qrBarNode = null, _qrHealTimer = 0, _qrBusy = false;
   function _stopQrWatch() {
     if (_qrWatch) { try { _qrWatch.disconnect(); } catch {} _qrWatch = null; }
+  }
+  function _stopQrBarObs() {
+    if (_qrBarObs) { try { _qrBarObs.disconnect(); } catch {} _qrBarObs = null; }
+    _qrBarNode = null;
+    if (_qrHealTimer) { clearTimeout(_qrHealTimer); _qrHealTimer = 0; }
+  }
+  function _stopQrAll() {
+    _stopQrWatch();
+    _stopQrBarObs();
+  }
+  function _syncQrAssistantApi(on) {
+    try {
+      if (!Array.isArray(P.qrAssistantExtensionApi)) {
+        if (!on) return;
+        P.qrAssistantExtensionApi = [];
+      }
+      const arr = P.qrAssistantExtensionApi;
+      const idx = arr.findIndex(x => x && x.dom_id === QR_BTN_ID);
+      if (on && idx < 0) {
+        arr.push({ dom_id: QR_BTN_ID, group_name: '脚本 & 正则管理器', button_name: '脚本 & 正则' });
+      } else if (!on && idx >= 0) {
+        arr.splice(idx, 1);
+      }
+    } catch {}
   }
   function _watchQrBarOnce() {
     if (_qrWatch || !D.body) return;
     try {
       _qrWatch = new P.MutationObserver(() => {
         if (!ballCfg().entries.quick) { _stopQrWatch(); return; }
-        const bar = D.getElementById('qr--bar');
-        if (bar && bar.querySelector('.qr--buttons')) {
+        if (D.getElementById('qr--bar')) {
           _stopQrWatch();
           updateQuickReplyButton(true);
         }
       });
       _qrWatch.observe(D.body, { childList: true, subtree: true });
-      // 最多观察 20 秒，避免长期常驻监听
-      setTimeout(_stopQrWatch, 20000);
+      // 等待 #qr--bar 出现最多 60 秒，避免长期常驻监听 body
+      setTimeout(_stopQrWatch, 60000);
+    } catch {}
+  }
+  function _bindQrBarObs(qrBar) {
+    if (_qrBarNode === qrBar && _qrBarObs) return;
+    _stopQrBarObs();
+    _qrBarNode = qrBar;
+    try {
+      _qrBarObs = new P.MutationObserver(() => {
+        if (_qrBusy || !ballCfg().entries.quick) return;
+        const grp = D.getElementById(QR_GRP_ID);
+        const btn = D.getElementById(QR_BTN_ID);
+        if (!grp || !btn || !qrBar.contains(grp) || btn.parentElement !== grp) {
+          if (_qrHealTimer) clearTimeout(_qrHealTimer);
+          _qrHealTimer = setTimeout(() => {
+            _qrHealTimer = 0;
+            if (ballCfg().entries.quick) updateQuickReplyButton(true);
+          }, 120);
+        }
+      });
+      // 仅监听 #qr--bar 直接子节点变动（零子树开销），被酒馆或其他扩展重绘时自动补回
+      _qrBarObs.observe(qrBar, { childList: true });
     } catch {}
   }
   function updateQuickReplyButton(visible) {
+    if (_qrBusy) return;
+    _qrBusy = true;
     try {
-      // 兼容酒馆原生快速回复栏（#qr--bar .qr--buttons）及 QR助手（uhhhh15/QR）
+      // 兼容酒馆原生快速回复栏（独立分组 #stmgr-qr-group.qr--buttons）及 QR助手（uhhhh15/QR）
       const qrBar = D.getElementById('qr--bar') || document.getElementById('qr--bar');
       const existing = D.getElementById(QR_BTN_ID);
-      // 同步注册/移除 QR助手（uhhhh15/QR）官方第三方按钮 API：window.qrAssistantExtensionApi
-      const syncQrAssistantApi = on => {
-        try {
-          if (!Array.isArray(P.qrAssistantExtensionApi)) {
-            if (!on) return;
-            P.qrAssistantExtensionApi = [];
-          }
-          const arr = P.qrAssistantExtensionApi;
-          const idx = arr.findIndex(x => x && x.dom_id === QR_BTN_ID);
-          if (on && idx < 0) {
-            arr.push({ dom_id: QR_BTN_ID, group_name: '脚本 & 正则管理器', button_name: '脚本 & 正则' });
-          } else if (!on && idx >= 0) {
-            arr.splice(idx, 1);
-          }
-        } catch {}
-      };
       if (!visible) {
-        _stopQrWatch();
-        syncQrAssistantApi(false);
+        _stopQrAll();
+        _syncQrAssistantApi(false);
         if (existing) existing.remove();
-        D.getElementById('stmgr-qr-group')?.remove();
-      } else if (qrBar) {
-        let hostBox = qrBar.querySelector('.qr--buttons');
-        if (!hostBox) {
-          hostBox = D.getElementById('stmgr-qr-group');
-          if (!hostBox) {
-            hostBox = D.createElement('div');
-            hostBox.id = 'stmgr-qr-group';
-            hostBox.className = 'qr--buttons';
-            qrBar.append(hostBox);
-          }
-        }
-        if (!existing) {
-          const qb = D.createElement('div');
-          qb.id = QR_BTN_ID;
-          qb.className = 'qr--button menu_button interactable';
-          qb.setAttribute('role', 'button');
-          qb.tabIndex = 0;
-          qb.title = '打开脚本 & 正则管理器';
-          const lblEl = D.createElement('div');
-          lblEl.className = 'qr--button-label';
-          lblEl.textContent = '脚本 & 正则';
-          qb.append(lblEl);
-          const onTap = e => {
-            e.preventDefault(); e.stopPropagation();
-            if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
-            ballOpen();
-          };
-          qb.addEventListener('click', onTap);
-          qb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') onTap(e); });
-          hostBox.append(qb);
-        } else if (existing.parentElement !== hostBox) {
-          hostBox.append(existing);
-        }
-        syncQrAssistantApi(true);
-        try { (P.quickReplyMenu || window.quickReplyMenu)?.applyWhitelistDOMChanges?.(); } catch {}
-        _stopQrWatch();
-      } else {
-        syncQrAssistantApi(true);
-        _watchQrBarOnce();
-      }
-      // 保留酒馆助手按钮 API 兼容（脚本版环境下仍可使用）
-      const current = typeof getScriptButtons === 'function' ? (getScriptButtons() || []) : null;
-      if (!current || typeof replaceScriptButtons !== 'function') {
-        if (visible && typeof appendInexistentScriptButtons === 'function') appendInexistentScriptButtons([{ name: BTN, visible: true }]);
+        D.getElementById(QR_GRP_ID)?.remove();
         return;
       }
-      const found = current.some(b => b && b.name === BTN);
-      if (found && current.find(b => b && b.name === BTN).visible === !!visible) return;
-      const next = current.map(b => b && b.name === BTN ? { ...b, visible: !!visible } : b);
-      if (!found) next.push({ name: BTN, visible: !!visible });
-      replaceScriptButtons(next);
+      _syncQrAssistantApi(true);
+      if (!qrBar) {
+        _stopQrBarObs();
+        _watchQrBarOnce();
+        return;
+      }
+      _stopQrWatch();
+      let changed = false;
+      let hostBox = D.getElementById(QR_GRP_ID);
+      if (!hostBox) {
+        hostBox = D.createElement('div');
+        hostBox.id = QR_GRP_ID;
+        hostBox.className = 'qr--buttons';
+        changed = true;
+      }
+      if (hostBox.parentElement !== qrBar) {
+        qrBar.append(hostBox);
+        changed = true;
+      }
+      if (!existing) {
+        const qb = D.createElement('div');
+        qb.id = QR_BTN_ID;
+        qb.className = 'qr--button menu_button interactable';
+        qb.setAttribute('role', 'button');
+        qb.tabIndex = 0;
+        qb.title = '打开脚本 & 正则管理器';
+        const lblEl = D.createElement('div');
+        lblEl.className = 'qr--button-label';
+        lblEl.textContent = '脚本 & 正则';
+        qb.append(lblEl);
+        const onTap = e => {
+          e.preventDefault(); e.stopPropagation();
+          if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
+          ballOpen();
+        };
+        qb.addEventListener('click', onTap);
+        qb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') onTap(e); });
+        hostBox.append(qb);
+        changed = true;
+      } else if (existing.parentElement !== hostBox) {
+        hostBox.append(existing);
+        changed = true;
+      }
+      _bindQrBarObs(qrBar);
+      if (changed) {
+        try { (P.quickReplyMenu || window.quickReplyMenu)?.applyWhitelistDOMChanges?.(); } catch {}
+      }
     } catch (e) { console.warn('[脚本管理器] 更新快速回复入口失败：', e); }
+    finally { _qrBusy = false; }
   }
   function updateEntryVisibility() {
     const entries = ballCfg().entries, wand = D.getElementById(WAND), b = D.getElementById(BALL);
@@ -4879,17 +4906,16 @@
     const menu = D.getElementById('extensionsMenu');
     if (menu) menu.append(h('div', { id: WAND, class: 'list-group-item flex-container flexGap5 interactable', tabindex: '0', title: '批量管理酒馆助手脚本', onclick: () => { try { menu.style.display = 'none'; } catch {} open(); } }, [h('div', { class: 'fa-solid fa-folder-tree extensionsMenuExtensionButton' }), h('span', {}, '脚本管理器')]));
   } catch {}
-  try { appendInexistentScriptButtons([{ name: BTN, visible: ballCfg().entries.quick }]); } catch {}
-  try { eventOnButton(BTN, open); } catch {}
   injectBall();
-  const onSwitched = () => setTimeout(() => { if (el.root.classList.contains('on') || quickOn()) { load(); renderTabs(); render(); } }, 300);
+  const onSwitched = () => setTimeout(() => { updateQuickReplyButton(ballCfg().entries.quick); if (el.root.classList.contains('on') || quickOn()) { load(); renderTabs(); render(); } }, 300);
   ['CHAT_CHANGED', 'OAI_PRESET_CHANGED_AFTER'].forEach(n => { try { eventOn(tavern_events[n], onSwitched); } catch {} });
   const tmCleanup = () => {
     try { bDragCleanup && bDragCleanup(); bCancelSleep && bCancelSleep(); bResize && P.removeEventListener('resize', bResize); } catch {}
     P.removeEventListener('resize', onQuickResize);
     try { deviceScheme?.removeEventListener ? deviceScheme.removeEventListener('change', onDeviceSchemeChange) : deviceScheme?.removeListener?.(onDeviceSchemeChange); } catch {}
-    _stopQrWatch();
-    try { if (Array.isArray(P.qrAssistantExtensionApi)) { const i = P.qrAssistantExtensionApi.findIndex(x => x && x.dom_id === QR_BTN_ID); if (i >= 0) P.qrAssistantExtensionApi.splice(i, 1); } D.getElementById('stmgr-qr-group')?.remove(); } catch {}
+    _stopQrAll();
+    _syncQrAssistantApi(false);
+    try { D.getElementById(QR_GRP_ID)?.remove(); } catch {}
     try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
     appearancePreviewRefresh = null; highlightPreviewRefresh = null;
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
@@ -4947,5 +4973,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.4）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.5）已加载');
 })();
