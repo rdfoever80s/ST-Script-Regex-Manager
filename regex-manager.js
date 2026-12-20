@@ -558,6 +558,40 @@
     else { def.name = def.name || DEFAULT_GROUP_NAME; def.scripts = [...(Array.isArray(def.scripts) ? def.scripts : []), ...loose]; }
     return [...folders, def];
   }
+  const hasBaiBai = () => {
+    try {
+      const bb = P.SillyTavern?.getContext?.()?.extensionSettings?.baiBaiToolkit;
+      return !!(bb && typeof bb === 'object');
+    } catch { return false; }
+  };
+  function resolveBaiBaiBucketKey(scopes, sc, ow, forWrite = false) {
+    if (sc === 'global') return 'global';
+    if (scopes && typeof scopes === 'object') {
+      const keys = Object.keys(scopes);
+      const exactCandidates = sc === 'preset'
+        ? [`preset:${ow}`, `openai:${ow}`, `preset_${ow}`, ow, 'preset']
+        : [`character:${ow}`, `scoped:${ow}`, `char:${ow}`, ow, 'character', 'scoped'];
+      for (const ck of exactCandidates) {
+        if (ck && scopes[ck] && Array.isArray(scopes[ck].groups)) return ck;
+      }
+      if (ow) {
+        const lowOw = String(ow).toLowerCase();
+        const namePart = lowOw.includes('|') ? lowOw.split('|').slice(1).join('|') : lowOw;
+        for (const k of keys) {
+          const lk = k.toLowerCase();
+          if ((sc === 'preset' && /preset/.test(lk) || sc === 'character' && /char|scoped/.test(lk)) && (lk.includes(lowOw) || (namePart && lk.includes(namePart)))) {
+            if (scopes[k] && Array.isArray(scopes[k].groups)) return k;
+          }
+        }
+      }
+    }
+    return forWrite ? (sc === 'preset' ? `preset:${ow}` : `character:${ow}`) : null;
+  }
+  function findBaiBaiScopeBucket(scopes, sc, ow) {
+    if (!scopes || typeof scopes !== 'object') return null;
+    const key = resolveBaiBaiBucketKey(scopes, sc, ow, false);
+    return key && scopes[key] ? scopes[key] : null;
+  }
   function writeBaiBaiGroups(t = trees, sc = baseScope, ow = baseOwner) {
     try {
       if (S.syncBaiBai === false) return false;
@@ -565,64 +599,39 @@
       const bb = ctx?.extensionSettings?.baiBaiToolkit;
       if (!bb || typeof bb !== 'object') return false;
       const raw = bb.regexListGroups;
-      const wasString = typeof raw === 'string' || raw === undefined;
+      const wasString = typeof raw === 'string';
       let data = null;
       try { data = typeof raw === 'string' ? JSON.parse(raw) : (raw && typeof raw === 'object' ? JSON.parse(JSON.stringify(raw)) : null); } catch {}
       if (!data || typeof data !== 'object') data = { scopes: {} };
       if (!data.scopes || typeof data.scopes !== 'object') data.scopes = {};
-      let bucketKey = sc === 'global' ? 'global' : null;
-      if (!bucketKey) {
-        const exact = sc === 'preset' ? [`preset:${ow}`, `openai:${ow}`, `preset_${ow}`, ow] : [`character:${ow}`, `scoped:${ow}`, `char:${ow}`, ow];
-        bucketKey = exact.find(k => k && data.scopes[k]) || (sc === 'preset' ? `preset:${ow}` : `character:${ow}`);
-      }
+      const bucketKey = resolveBaiBaiBucketKey(data.scopes, sc, ow, true);
       const prevBucket = (data.scopes[bucketKey] && typeof data.scopes[bucketKey] === 'object') ? data.scopes[bucketKey] : {};
       const prevGroupsById = new Map((Array.isArray(prevBucket.groups) ? prevBucket.groups : []).map(g => [g.id, g]));
+      const prevScripts = (prevBucket.scripts && typeof prevBucket.scripts === 'object') ? prevBucket.scripts : {};
       const nextGroups = [], nextScripts = {};
       let gOrder = 0;
       for (const n of t) {
         if (n.type === 'folder') {
           if (n.id === DEFAULT_GROUP_ID) {
-            (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { groupId: DEFAULT_GROUP_ID, order: idx }; });
+            (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { ...(prevScripts[s.id] || {}), groupId: DEFAULT_GROUP_ID, order: idx }; });
           } else {
             const old = prevGroupsById.get(n.id) || {};
             nextGroups.push({ ...old, id: n.id, name: n.name, order: gOrder++, collapsed: old.collapsed !== undefined ? old.collapsed : !S.open[n.id] });
-            (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { groupId: n.id, order: idx }; });
+            (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { ...(prevScripts[s.id] || {}), groupId: n.id, order: idx }; });
           }
         } else {
-          nextScripts[n.id] = { groupId: DEFAULT_GROUP_ID, order: Object.keys(nextScripts).length };
+          nextScripts[n.id] = { ...(prevScripts[n.id] || {}), groupId: DEFAULT_GROUP_ID, order: Object.keys(nextScripts).length };
         }
       }
       data.scopes[bucketKey] = { ...prevBucket, groups: nextGroups, scripts: nextScripts };
-      bb.regexListGroups = wasString ? JSON.stringify(data) : data;
+      // 保留柏宝箱原有存储格式（字符串或对象），未知类型默认写入 JSON 字符串兼容多数版本
+      bb.regexListGroups = (wasString || raw === undefined) ? JSON.stringify(data) : data;
       try { ctx.saveSettingsDebounced?.(); } catch {}
       return true;
     } catch (e) {
       console.warn('[正则管理器] 回写柏宝箱分组失败：', e);
       return false;
     }
-  }
-  function findBaiBaiScopeBucket(scopes, sc, ow) {
-    if (!scopes || typeof scopes !== 'object') return null;
-    if (sc === 'global') return scopes.global || null;
-    const keys = Object.keys(scopes);
-    const exactCandidates = sc === 'preset'
-      ? [`preset:${ow}`, `openai:${ow}`, `preset_${ow}`, ow, 'preset']
-      : [`character:${ow}`, `scoped:${ow}`, `char:${ow}`, ow, 'character', 'scoped'];
-    for (const ck of exactCandidates) {
-      if (ck && scopes[ck] && Array.isArray(scopes[ck].groups)) return scopes[ck];
-    }
-    // 兼容模糊匹配：比如 key 包含当前预设名或角色卡名
-    if (ow) {
-      const lowOw = String(ow).toLowerCase();
-      const namePart = lowOw.includes('|') ? lowOw.split('|').slice(1).join('|') : lowOw;
-      for (const k of keys) {
-        const lk = k.toLowerCase();
-        if ((sc === 'preset' && /preset/.test(lk) || sc === 'character' && /char|scoped/.test(lk)) && (lk.includes(lowOw) || (namePart && lk.includes(namePart)))) {
-          if (scopes[k] && Array.isArray(scopes[k].groups)) return scopes[k];
-        }
-      }
-    }
-    return null;
   }
   function readBaiBaiGroups(sc = S.scope, ow = ownerKey(sc), existingFolders = []) {
     try {
@@ -716,13 +725,29 @@
       baseOrder = normalized.map(r => r.id);
       baseScope = sc; baseOwner = ow; loadFail = false;
 
-      // 合并分组：优先读取本地虚拟分组；若当前范围尚未建立本地分组，自动只读导入柏宝箱（baiBaiToolkit.regexListGroups）
+      // 自动接入柏宝箱：只要检测到柏宝箱且未关闭同步，每次加载自动以柏宝箱分组为实时主源并保留本地图标/配色与新建分组；没有柏宝箱时才退回本地虚拟分组
       const byId = new Map(normalized.map(r => [r.id, r]));
       const used = new Set();
-      let savedFolders = getFolderStore()[folderStoreKey(sc, ow)];
-      if (!Array.isArray(savedFolders) || !savedFolders.length) {
-        const bbFolders = readBaiBaiGroups(sc, ow);
-        if (bbFolders && bbFolders.length) savedFolders = bbFolders;
+      const localFolders = getFolderStore()[folderStoreKey(sc, ow)];
+      let savedFolders = Array.isArray(localFolders) ? localFolders : [];
+      let needWriteBack = false;
+      if (S.syncBaiBai !== false && hasBaiBai()) {
+        const bbFolders = readBaiBaiGroups(sc, ow, savedFolders);
+        if (bbFolders && bbFolders.length) {
+          const bbIds = new Set(bbFolders.map(f => f.id));
+          const merged = [...bbFolders];
+          // 保留尚未写入柏宝箱的本地自定义分组（默认分组除外，ensureDefaultGroup 会补上）
+          for (const lf of savedFolders) {
+            if (lf.id && lf.id !== DEFAULT_GROUP_ID && !bbIds.has(lf.id)) {
+              merged.push(lf);
+              needWriteBack = true;
+            }
+          }
+          savedFolders = merged;
+        } else if (savedFolders.some(f => f.id && f.id !== DEFAULT_GROUP_ID)) {
+          // 柏宝箱里当前范围还没有分组，而本地已有自定义分组 -> 自动推过去初始化
+          needWriteBack = true;
+        }
       }
       const next = [];
       if (Array.isArray(savedFolders)) {
@@ -745,6 +770,9 @@
       }
       for (const r of normalized) if (!used.has(r.id)) next.push(r);
       trees = ensureDefaultGroup(next);
+      if (needWriteBack) {
+        saveFolderLayout(trees, baseScope, baseOwner);
+      }
       baseFoldersSig = folderSig(trees);
       baseGroupOf = snapGroupOf();
       undo = [];
@@ -3783,5 +3811,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  console.log('[正则管理器] v3.3.0 已加载');
+  console.log('[正则管理器] v3.3.1 已加载');
 })();
