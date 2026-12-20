@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.3.6 */
+/* ST-Script-Regex-Manager v3.3.8 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -96,8 +96,6 @@ import './regex-manager.js';
       if (isQuick && single) captureQuickPos(pane === 'regex' ? 'script' : 'regex');
       if (pane === 'regex') {
         setActivePane('regex');
-        window.__stmgr_sm?.close?.();
-        window.__stmgr_sm?.closeQuick?.();
         if (isQuick) {
           window.__stmgr_rx?.openQuick?.();
           if (single) window.__stmgr_rx?.placeQuick?.();
@@ -106,8 +104,6 @@ import './regex-manager.js';
         }
       } else {
         setActivePane('script');
-        window.__stmgr_rx?.close?.();
-        window.__stmgr_rx?.closeQuick?.();
         if (isQuick) {
           window.__stmgr_sm?.openQuick?.();
           if (single) window.__stmgr_sm?.placeQuick?.();
@@ -288,7 +284,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.3.6</b>
+        <b>脚本 &amp; 正则管理器 v3.3.8</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -343,5 +339,5 @@ import './regex-manager.js';
       _mountTimer = 0;
     }
   }, 2000);
-  console.log('[脚本&正则管理器] v3.3.6 已加载');
+  console.log('[脚本&正则管理器] v3.3.8 已加载');
 })();

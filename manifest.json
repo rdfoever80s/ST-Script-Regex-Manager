@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.3.6",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.6：针对柏宝箱对象格式（wasString:false）改为原地修改 groups/scripts 数组与属性，避免断开柏宝箱内部引用导致已删分组被外部回写覆盖；写入后优先立即 flush 保存并在内置日志中记录保存方式、对象引用变化与关联 localStorage 键名。"
+  "version": "3.3.8",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.3.8：彻底移除切标签点击帧上的同步正则映射与柏宝箱 JSON 序列化检查（改为首帧后异步比对 + 全局原生数组零分配快指纹），并去除 switchTo 重复 close()，实现脚本↔正则零延迟秒切。"
 }

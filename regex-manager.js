@@ -433,7 +433,16 @@
       toast(`预设/角色已切换，已放弃 ${skippedSw} 项过期暂存开关`, true, 3600);
     }
   }
-  const rawRegexFingerprint = arr => Array.isArray(arr) ? arr.length + '|' + arr.map(r => (r?.id || '') + ':' + (r?.enabled ? 1 : 0)).join(',') : '';
+  const rawRegexFingerprint = arr => Array.isArray(arr) ? arr.length + '|' + arr.map(r => (r?.id || '') + ':' + (r?.disabled !== undefined ? (r.disabled ? 0 : 1) : (r?.enabled ? 1 : 0))).join(',') : '';
+  const fastRawRegexFingerprint = (sc = S.scope) => {
+    try {
+      if (!sc || sc === 'global') {
+        const nativeArr = _getStCtx()?.extensionSettings?.regex;
+        if (Array.isArray(nativeArr)) return rawRegexFingerprint(nativeArr);
+      }
+      return rawRegexFingerprint(getTavernRegexes(scopeOpt(sc)));
+    } catch { return ''; }
+  };
   let _lastBbRaw = undefined, _lastBbKey = '', _lastBbSig = '';
   const baiBaiBucketSig = (sc = S.scope, ow = ownerKey(sc)) => {
     try {
@@ -869,8 +878,9 @@
           saveMode = 'debounced';
         }
       } catch (se) { saveMode = 'err:' + (se?.message || se); }
+      const bbKeys = Object.keys(bb).filter(k => /regex|group|folder|list/i.test(k));
       const diag = _scanBbDiagnostic();
-      rxLog(verified ? 'INFO' : 'ERR', `柏宝箱写入 (${bucketKey}): ${prevGroups.length} → ${nextGroups.length} 组`, { verified, wasString, inPlace: !wasString && raw && typeof raw === 'object', saveMode, lsKeys: diag.lsKeys });
+      rxLog(verified ? 'INFO' : 'ERR', `柏宝箱写入 (${bucketKey}): ${prevGroups.length} → ${nextGroups.length} 组`, { verified, wasString, inPlace: !wasString && raw && typeof raw === 'object', saveMode, bbKeys, lsKeys: diag.lsKeys });
       return { ok: verified, reason: verified ? 'written' : 'verify_failed', bucketKey, groupCount: nextGroups.length, removedConfirmed: verified };
     } catch (e) {
       rxLog('ERR', '回写柏宝箱分组失败', String(e?.message || e));
@@ -1042,7 +1052,7 @@
   }
 
   // 所有非实时修改一律走这里：仅修改内存草稿，绝不直接写入酒馆！
-  function stage(fn, okMsg = '已暂存（点「总保存」生效）') {
+  function stage(fn, okMsg = '已加入草稿（点「总保存」生效）') {
     if (loadFail) { toast('读取失败中，请先重试读取', true); return false; }
     const next = sh(trees);
     const r = fn(next);
@@ -1054,9 +1064,9 @@
     if (folderSig(trees) !== prevFSig) {
       const wr = saveFolderLayout(trees, baseScope, baseOwner);
       baseFoldersSig = folderSig(trees);
-      if (wr?.deferred) bbSuffix = '（生成中，柏宝箱将在结束后同步）';
-      else if (wr?.reason === 'written') bbSuffix = '（已写入柏宝箱）';
-      else if (wr?.reason === 'verify_failed' || wr?.reason === 'error') bbSuffix = '（柏宝箱写入失败，请查看控制台）';
+      if (wr?.deferred) bbSuffix = '（【聊天生成中】柏宝箱写入已暂存，结束后自动同步）';
+      else if (wr?.reason === 'written') bbSuffix = '（已写入柏宝箱设置；若柏宝箱界面未刷新请重载页面）';
+      else if (wr?.reason === 'verify_failed' || wr?.reason === 'error') bbSuffix = '（柏宝箱写入失败，请查看内置日志）';
     }
     rebuildIndex();
     pruneSelection();
@@ -1103,7 +1113,7 @@
           }
         }
         syncDirtyUI();
-        toast(`聊天生成中，已暂存「${regexName(node)}」开关（结束后自动写入）`, false, 3000);
+        toast(`【聊天生成中】已暂存「${regexName(node)}」开关，生成结束后自动写入`, false, 3200);
         return;
       }
       try {
@@ -1166,7 +1176,7 @@
         watchForIdle();
         syncDirtyUI();
         render();
-        toast(`聊天生成中，已暂存分组「${f.name}」${f.scripts.length} 条开关（结束后自动写入）`, false, 3200);
+        toast(`【聊天生成中】已暂存分组「${f.name}」${f.scripts.length} 条开关，生成结束后自动写入`, false, 3400);
         return;
       }
       try {
@@ -1202,7 +1212,7 @@
     if (isGen()) {
       rxLog('WARN', '生成中已拦截「总保存」写入');
       watchForIdle();
-      return toast('聊天正在生成，已阻止写入酒馆以免中断对话；请等生成结束后再点「总保存」', true, 4200);
+      return toast('【聊天生成中】已拦截「总保存」以免中断对话，请等生成结束后再点', true, 4200);
     }
     const d = calcDirty();
     if (!d.count && !d.folderChanged) return toast('没有需要保存的改动');
@@ -2598,7 +2608,7 @@
     };
     paint();
     modal(`内置运行日志（${_rxLogs.length} 条）`, h('div', {}, [
-      h('div', { class: 'rxmgr-meta', style: 'margin-bottom:8px;line-height:1.5' }, `当前状态：${isGen() ? '🟢 聊天生成中（写入已保护）' : '⚪ 空闲'} · 暂存开关 ${pendingSwitchQueue.size} 项 · 待写柏宝箱：${pendingBbWrite ? '是' : '否'}`),
+      h('div', { class: 'rxmgr-meta', style: 'margin-bottom:8px;line-height:1.5' }, `当前状态：${isGen() ? '🟢 聊天生成中（写入已拦截保护）' : '⚪ 空闲（未在生成，可正常写入）'} · 待推开关 ${pendingSwitchQueue.size} 项 · 待写柏宝箱：${pendingBbWrite ? '是' : '否'}`),
       box,
     ]), [
       { text: '清空', fn: () => { _rxLogs.length = 0; paint(); toast('已清空日志'); return false; } },
@@ -2709,20 +2719,14 @@
     liftRoot(el.root);
     applyTheme();
     menuId = ''; sbMore = false;
-    // 内存热复用：仅在首次打开、范围变更、酒馆正则指纹或柏宝箱桶签名变化时重载
+    // 零阻塞热切换：同范围命中缓存时立即复用内存与 DOM，外部变化检查放到首帧后异步执行
     const _ow = ownerKey(S.scope);
     const _sameScope = loadedOnce && !loadFail && baseScope === S.scope && baseOwner === _ow;
-    let _needLoad = !_sameScope;
-    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
-      let _rawSig = baseRawSig;
-      try { _rawSig = rawRegexFingerprint(getTavernRegexes(scopeOpt(S.scope))); } catch {}
-      const _bbSig = baiBaiBucketSig(S.scope, _ow);
-      _needLoad = (_rawSig !== baseRawSig) || (_bbSig !== baseBbSig);
-    } else if (dirtyInfo.count || dirtyInfo.folderChanged) {
-      _needLoad = false;
-    }
-    if (_needLoad) load();
-    if (_needLoad || !mainDomValid || !el.list?.childNodes?.length) {
+    if (!_sameScope) {
+      load();
+      renderTabs();
+      render();
+    } else if (!mainDomValid || !el.list?.childNodes?.length) {
       renderTabs();
       render();
     } else {
@@ -2731,6 +2735,20 @@
     }
     if (el.toolScroll) rxUpdateFade(el.toolScroll);
     el.sb?.querySelectorAll('.rxmgr-sbbox').forEach(rxUpdateFade);
+    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
+      const _scSnap = S.scope, _owSnap = _ow;
+      P.requestAnimationFrame(() => setTimeout(() => {
+        if (!el.root.classList.contains('on') || dragging || dirtyInfo.count || dirtyInfo.folderChanged) return;
+        if (S.scope !== _scSnap || ownerKey(S.scope) !== _owSnap) return;
+        const _rawSig = fastRawRegexFingerprint(_scSnap);
+        const _bbSig = baiBaiBucketSig(_scSnap, _owSnap);
+        if (_rawSig !== baseRawSig || _bbSig !== baseBbSig) {
+          load();
+          renderTabs();
+          render();
+        }
+      }, 80));
+    }
   };
   const close = () => {
     try { el.root.hidePopover?.(); } catch {}
@@ -3333,23 +3351,29 @@
     el.quick.classList.add('on'); liftRoot(el.quick); applyTheme();
     const _ow = ownerKey(S.scope);
     const _sameScope = loadedOnce && !loadFail && baseScope === S.scope && baseOwner === _ow;
-    let _needLoad = !_sameScope;
-    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
-      let _rawSig = baseRawSig;
-      try { _rawSig = rawRegexFingerprint(getTavernRegexes(scopeOpt(S.scope))); } catch {}
-      const _bbSig = baiBaiBucketSig(S.scope, _ow);
-      _needLoad = (_rawSig !== baseRawSig) || (_bbSig !== baseBbSig);
-    } else if (dirtyInfo.count || dirtyInfo.folderChanged) {
-      _needLoad = false;
-    }
-    if (_needLoad) load();
-    if (_needLoad || !quickDomValid || !el.qlist?.childNodes?.length) {
+    if (!_sameScope) {
+      load();
+      renderQuick();
+    } else if (!quickDomValid || !el.qlist?.childNodes?.length) {
       renderQuick();
     } else {
       paintQuickBar();
       syncDirtyUI();
     }
     placeQuick();
+    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
+      const _scSnap = S.scope, _owSnap = _ow;
+      P.requestAnimationFrame(() => setTimeout(() => {
+        if (!quickOn() || dragging || dirtyInfo.count || dirtyInfo.folderChanged) return;
+        if (S.scope !== _scSnap || ownerKey(S.scope) !== _owSnap) return;
+        const _rawSig = fastRawRegexFingerprint(_scSnap);
+        const _bbSig = baiBaiBucketSig(_scSnap, _owSnap);
+        if (_rawSig !== baseRawSig || _bbSig !== baseBbSig) {
+          load();
+          renderQuick();
+        }
+      }, 80));
+    }
   }
   function hideQuick() {
     try { el.quick.hidePopover?.(); } catch {}
@@ -4207,5 +4231,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.3.6 已加载');
+  rxLog('INFO', '正则管理器 v3.3.8 已加载');
 })();
