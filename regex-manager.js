@@ -311,6 +311,28 @@
   let treeIndex = new Map(), regexCount = 0, folderCount = 0, matchIds = [];
   let baseScope = 'global', baseOwner = '', loadFail = false;
   let baseMap = new Map(), baseOrder = [], baseFoldersSig = '', baseGroupOf = new Map();
+  let loadedOnce = false, baseRawSig = '', baseBbSig = '', mainDomValid = false, quickDomValid = false;
+  let lastAppliedThemeSig = '';
+  const rawRegexFingerprint = arr => Array.isArray(arr) ? arr.length + '|' + arr.map(r => (r?.id || '') + ':' + (r?.enabled ? 1 : 0)).join(',') : '';
+  let _lastBbRaw = undefined, _lastBbKey = '', _lastBbSig = '';
+  const baiBaiBucketSig = (sc = S.scope, ow = ownerKey(sc)) => {
+    try {
+      if (S.syncBaiBai === false || !hasBaiBai()) return '';
+      const raw = P.SillyTavern?.getContext?.()?.extensionSettings?.baiBaiToolkit?.regexListGroups;
+      if (!raw) return '';
+      const key = `${sc}:${ow}`;
+      if (raw === _lastBbRaw && key === _lastBbKey) return _lastBbSig;
+      const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      const bucket = findBaiBaiScopeBucket(data?.scopes, sc, ow);
+      let sig = '';
+      if (bucket && typeof bucket === 'object') {
+        const gs = Array.isArray(bucket.groups) ? bucket.groups.map(g => [g.id, g.name, g.order, g.collapsed]) : [];
+        sig = JSON.stringify([gs, bucket.scripts || {}]);
+      }
+      if (typeof raw === 'string') { _lastBbRaw = raw; _lastBbKey = key; _lastBbSig = sig; }
+      return sig;
+    } catch { return ''; }
+  };
   let rangePick = 0, rangeHead = '', dragging = false;
   let filePickerActive = false, activeFilePickerInput = null, activeFilePickerCleanup = null;
   let menuId = '', sbMore = false;
@@ -623,9 +645,23 @@
           nextScripts[n.id] = { ...(prevScripts[n.id] || {}), groupId: DEFAULT_GROUP_ID, order: Object.keys(nextScripts).length };
         }
       }
+      const prevBucketSig = JSON.stringify([
+        Array.isArray(prevBucket.groups) ? prevBucket.groups.map(g => [g.id, g.name, g.order, g.collapsed]) : [],
+        prevBucket.scripts || {},
+      ]);
+      const nextBucketSig = JSON.stringify([
+        nextGroups.map(g => [g.id, g.name, g.order, g.collapsed]),
+        nextScripts,
+      ]);
+      if (prevBucketSig === nextBucketSig) return false;
       data.scopes[bucketKey] = { ...prevBucket, groups: nextGroups, scripts: nextScripts };
       // 保留柏宝箱原有存储格式（字符串或对象），未知类型默认写入 JSON 字符串兼容多数版本
-      bb.regexListGroups = (wasString || raw === undefined) ? JSON.stringify(data) : data;
+      const nextRaw = (wasString || raw === undefined) ? JSON.stringify(data) : data;
+      bb.regexListGroups = nextRaw;
+      baseBbSig = nextBucketSig;
+      _lastBbRaw = typeof nextRaw === 'string' ? nextRaw : undefined;
+      _lastBbKey = `${sc}:${ow}`;
+      _lastBbSig = nextBucketSig;
       try { ctx.saveSettingsDebounced?.(); } catch {}
       return true;
     } catch (e) {
@@ -697,6 +733,8 @@
     trees = ensureDefaultGroup(next);
     saveFolderLayout(trees, baseScope, baseOwner);
     baseFoldersSig = folderSig(trees);
+    baseBbSig = baiBaiBucketSig(baseScope, baseOwner);
+    mainDomValid = false; quickDomValid = false;
     rebuildIndex();
     pruneSelection();
     syncDirtyUI();
@@ -723,19 +761,11 @@
       const used = new Set();
       const localFolders = getFolderStore()[folderStoreKey(sc, ow)];
       let savedFolders = Array.isArray(localFolders) ? localFolders : [];
-      let needWriteBack = false;
       if (S.syncBaiBai !== false && hasBaiBai()) {
         const bbFolders = readBaiBaiGroups(sc, ow, savedFolders);
         if (bbFolders !== null) {
-          // 柏宝箱是唯一真源：直接以柏宝箱当前分组为准（继承本地图标/配色）；
-          // 在柏宝箱/酒馆里删除的文件夹绝不会复活或被反向写回！
+          // 读取零写入：仅在内存中以柏宝箱当前分组为真源（继承本地图标/配色），绝不反向写盘！
           savedFolders = bbFolders;
-          const store = getFolderStore();
-          store[folderStoreKey(sc, ow)] = bbFolders;
-          jset(K.folders, store);
-        } else if (savedFolders.some(f => f.id && f.id !== DEFAULT_GROUP_ID)) {
-          // 柏宝箱尚未为当前范围建立分组桶，首次用本地分组初始化
-          needWriteBack = true;
         }
       }
       const next = [];
@@ -759,10 +789,12 @@
       }
       for (const r of normalized) if (!used.has(r.id)) next.push(r);
       trees = ensureDefaultGroup(next);
-      if (needWriteBack) {
-        saveFolderLayout(trees, baseScope, baseOwner);
-      }
       baseFoldersSig = folderSig(trees);
+      baseRawSig = rawRegexFingerprint(raw);
+      baseBbSig = baiBaiBucketSig(sc, ow);
+      loadedOnce = true;
+      mainDomValid = false;
+      quickDomValid = false;
       baseGroupOf = snapGroupOf();
       undo = [];
       sel.clear();
@@ -798,6 +830,7 @@
     rebuildIndex();
     pruneSelection();
     syncDirtyUI();
+    mainDomValid = false; quickDomValid = false;
     render();
     toast(typeof r === 'string' ? r : okMsg);
     return true;
@@ -812,6 +845,7 @@
     rebuildIndex();
     pruneSelection();
     syncDirtyUI();
+    mainDomValid = false; quickDomValid = false;
     render();
     toast('已撤销上一步（仍在草稿中）');
   }
@@ -945,8 +979,11 @@
       saveFolderLayout(trees, baseScope, baseOwner);
       baseMap = new Map(out.map(r => [r.id, cloneRegex(r)]));
       baseOrder = out.map(r => r.id);
+      baseRawSig = rawRegexFingerprint(out);
       baseFoldersSig = folderSig(trees);
+      baseBbSig = baiBaiBucketSig(baseScope, baseOwner);
       baseGroupOf = snapGroupOf();
+      mainDomValid = false; quickDomValid = false;
       undo = [];
       syncDirtyUI();
       render();
@@ -1746,6 +1783,7 @@
     if (loadFail) jobs.push(() => h('div', { class: 'rxmgr-empty' }, btn('重试读取', () => { load(); render(); }, 'pri')));
     else if (!jobs.length) jobs.push(() => h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '当前范围没有美化正则（仅影响显示）' : qq ? '没有匹配的正则' : '这里还没有正则'));
     paintList(el.list, jobs, st, () => {
+      mainDomValid = true;
       syncFolderRefraction(el.list);
       updBar();
       syncDirtyUI();
@@ -2140,6 +2178,9 @@
     const gStyle = st?.glassEdgeStyle || S.glassEdgeStyle || 'corner';
     const gRefl = st?.glassEdgeReflect || S.glassEdgeReflect || 'adjacent';
     const dRefl = st?.diffuseReflect || S.diffuseReflect || 'default';
+    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, st?.listFontSize || fontSize]);
+    if (_themeSig === lastAppliedThemeSig) return;
+    lastAppliedThemeSig = _themeSig;
     [el.root, el.quick].forEach(r => {
       if (!r) return;
       r.dataset.theme = themeVal === 'device' ? (dark ? 'dark' : 'light') : themeVal;
@@ -2360,10 +2401,26 @@
     liftRoot(el.root);
     applyTheme();
     menuId = ''; sbMore = false;
-    // 如果没有未保存草稿，重新从酒馆同步最新正则
-    if (!dirtyInfo.count && !dirtyInfo.folderChanged) load();
-    renderTabs();
-    render();
+    // 内存热复用：仅在首次打开、范围变更、酒馆正则指纹或柏宝箱桶签名变化时重载
+    const _ow = ownerKey(S.scope);
+    const _sameScope = loadedOnce && !loadFail && baseScope === S.scope && baseOwner === _ow;
+    let _needLoad = !_sameScope;
+    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
+      let _rawSig = baseRawSig;
+      try { _rawSig = rawRegexFingerprint(getTavernRegexes(scopeOpt(S.scope))); } catch {}
+      const _bbSig = baiBaiBucketSig(S.scope, _ow);
+      _needLoad = (_rawSig !== baseRawSig) || (_bbSig !== baseBbSig);
+    } else if (dirtyInfo.count || dirtyInfo.folderChanged) {
+      _needLoad = false;
+    }
+    if (_needLoad) load();
+    if (_needLoad || !mainDomValid || !el.list?.childNodes?.length) {
+      renderTabs();
+      render();
+    } else {
+      syncDirtyUI();
+      updBar();
+    }
     if (el.toolScroll) rxUpdateFade(el.toolScroll);
     el.sb?.querySelectorAll('.rxmgr-sbbox').forEach(rxUpdateFade);
   };
@@ -2954,6 +3011,7 @@
     }
     if (!jobs.length) jobs.push(() => h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '没有美化正则' : '没有匹配的正则'));
     paintList(el.qlist, jobs, st, () => {
+      quickDomValid = true;
       syncFolderRefraction(el.qlist);
       paintQuickBar();
       applyTopToolsVisibility();
@@ -2965,8 +3023,25 @@
     try { window.__stmgr_sm?.close?.(); window.__stmgr_sm?.closeQuick?.(); window.__stmgr_coord?.setActivePane?.('regex'); } catch {}
     if (el.root.classList.contains('on')) close();
     el.quick.classList.add('on'); liftRoot(el.quick); applyTheme();
-    if (!dirtyInfo.count && !dirtyInfo.folderChanged) load();
-    renderQuick(); placeQuick();
+    const _ow = ownerKey(S.scope);
+    const _sameScope = loadedOnce && !loadFail && baseScope === S.scope && baseOwner === _ow;
+    let _needLoad = !_sameScope;
+    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
+      let _rawSig = baseRawSig;
+      try { _rawSig = rawRegexFingerprint(getTavernRegexes(scopeOpt(S.scope))); } catch {}
+      const _bbSig = baiBaiBucketSig(S.scope, _ow);
+      _needLoad = (_rawSig !== baseRawSig) || (_bbSig !== baseBbSig);
+    } else if (dirtyInfo.count || dirtyInfo.folderChanged) {
+      _needLoad = false;
+    }
+    if (_needLoad) load();
+    if (_needLoad || !quickDomValid || !el.qlist?.childNodes?.length) {
+      renderQuick();
+    } else {
+      paintQuickBar();
+      syncDirtyUI();
+    }
+    placeQuick();
   }
   function hideQuick() {
     try { el.quick.hidePopover?.(); } catch {}
@@ -3800,5 +3875,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  console.log('[正则管理器] v3.3.2 已加载');
+  console.log('[正则管理器] v3.3.3 已加载');
 })();

@@ -1,4 +1,4 @@
-/* ST-Script-Regex-Manager v3.3.2 */
+/* ST-Script-Regex-Manager v3.3.3 */
 import './script-manager.js';
 import './regex-manager.js';
 
@@ -98,7 +98,6 @@ import './regex-manager.js';
         setActivePane('regex');
         window.__stmgr_sm?.close?.();
         window.__stmgr_sm?.closeQuick?.();
-        window.__stmgr_rx?.applySharedTheme?.();
         if (isQuick) {
           window.__stmgr_rx?.openQuick?.();
           if (single) window.__stmgr_rx?.placeQuick?.();
@@ -163,7 +162,6 @@ import './regex-manager.js';
     injectSwitchBar(window.__stmgr_sm?.getQuick?.(), '.scrmgr-qhd', 'script', true, null);
     injectSwitchBar(window.__stmgr_rx?.getRoot?.(), '.rxmgr-hd', 'regex', false, window.__stmgr_rx?.getSaveBtn?.() || null);
     injectSwitchBar(window.__stmgr_rx?.getQuick?.(), '.rxmgr-qhd', 'regex', true, null);
-    try { window.__stmgr_rx?.applySharedTheme?.(); } catch {}
   }
 
   function mountDualBall() {
@@ -290,7 +288,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.3.0</b>
+        <b>脚本 &amp; 正则管理器 v3.3.3</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -336,6 +334,14 @@ import './regex-manager.js';
   setTimeout(boot, 250);
   setTimeout(boot, 1000);
   setTimeout(boot, 2500);
-  setInterval(() => { syncBars(); mountExtensionSettings(); if (!isEnabled()) { const sb = document.getElementById('scrmgr-ball'); if (sb) sb.style.display = 'none'; } }, 2000);
-  console.log('[脚本&正则管理器] v3.3.0 已加载');
+  let _mountTimer = setInterval(() => {
+    mountExtensionSettings();
+    syncBars();
+    if (!isEnabled()) { const sb = document.getElementById('scrmgr-ball'); if (sb) sb.style.display = 'none'; }
+    if (document.getElementById('stmgr-ext-drawer')) {
+      clearInterval(_mountTimer);
+      _mountTimer = 0;
+    }
+  }, 2000);
+  console.log('[脚本&正则管理器] v3.3.3 已加载');
 })();

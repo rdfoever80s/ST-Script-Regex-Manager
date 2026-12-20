@@ -376,7 +376,7 @@
     const loadScope = S.scope, loadGeneration = ++indexLoadGeneration;
     importNameIndexEpoch++; importNameIndexCache = null;
     let meta;
-    try { const raw = getScriptTrees({ type: S.scope }); if (baseSig !== null && treeSig(raw) !== baseSig) undo = []; meta = cloneTreeAndIndex(raw); trees = meta.tree; baseSig = treeSig(raw); baseScope = S.scope; baseOwner = owner; loadFail = false; }
+    try { const raw = getScriptTrees({ type: S.scope }); if (baseSig !== null && treeSig(raw) !== baseSig) undo = []; meta = cloneTreeAndIndex(raw); trees = meta.tree; baseSig = treeSig(raw); baseScope = S.scope; baseOwner = owner; loadFail = false; _smMainDomValid = false; _smQuickDomValid = false; }
     catch (e) { loadFail = true; baseSig = null; trees = []; treeIndex = new Map(); treeIndexFingerprint = ''; importNameIndexCache = null; meta = { scripts: 0, folders: 0, signature: '' }; toast('读取失败：' + (e?.message || e), true); }
     scriptCount = meta.scripts; folderCount = meta.folders;
     pruneSelection(trees);
@@ -2486,6 +2486,31 @@
     }
   }
 
+  let _smMainDomValid = false, _smQuickDomValid = false;
+  function smPaintList(listEl, jobs, st, onFirst, onDone) {
+    const token = (listEl._smPaintToken = (listEl._smPaintToken || 0) + 1);
+    const FIRST = 28, CHUNK = 24;
+    let idx = 0;
+    listEl.textContent = '';
+    const flushChunk = (limit) => {
+      if (listEl._smPaintToken !== token) return;
+      const frag = D.createDocumentFragment();
+      const end = Math.min(jobs.length, idx + limit);
+      for (; idx < end; idx++) frag.append(jobs[idx]());
+      listEl.append(frag);
+    };
+    flushChunk(FIRST);
+    listEl.scrollTop = st;
+    if (onFirst) onFirst();
+    if (idx >= jobs.length) { if (onDone) onDone(); return; }
+    const step = () => {
+      if (listEl._smPaintToken !== token) return;
+      flushChunk(CHUNK);
+      if (idx < jobs.length) P.requestAnimationFrame(step);
+      else if (onDone) onDone();
+    };
+    P.requestAnimationFrame(step);
+  }
   function render() {
     if (!el.list) return;
     if (quickOn()) return renderQuick();
@@ -2498,7 +2523,7 @@
     moveLock = viewOrderMismatch(vc) || vc.filter !== 'all';
     const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
     const st = el.list.scrollTop, qq = q.trim().toLowerCase(), has = s => !qq || (s.name || '').toLowerCase().includes(qq);
-    const frag = D.createDocumentFragment(); el.list.textContent = ''; matchIds = [];
+    const jobs = []; matchIds = [];
     el.cnt.textContent = `${scriptCount} 个脚本 · ${folderCount} 个文件夹`;
     for (let i = 0; i < vt.length; i++) {
       const n = vt[i];
@@ -2510,28 +2535,37 @@
           if (fm || has(script)) { matchIds.push(script.id); matched++; if (kids) kids.push([script, k]); }
         }
         if (qq && !fm && !matched) continue;
-        const tg = () => { if (S.accordion && !open) S.open = {}; S.open[f.id] = !open; save(); render(); if (S.accordion && !open) mainRowById.get(f.id)?.scrollIntoView({ block: 'nearest' }); if (!open) { let n = mainRowById.get(f.id)?.nextElementSibling; for (let c = 0; n && c < 14 && !n.classList.contains('fd'); c++, n = n.nextElementSibling) n.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'translateY(0)' }], ANIM); } }; let r;
-        r = h('div', { class: 'scrmgr-row fd' + (f.enabled === false ? ' off' : ''), 'data-id': f.id, style: okColor(f.color) ? `--scrmgr-row-accent:${f.color}` : '' }, [
-          hdl(f.id, () => r),
-          h('input', { type: 'checkbox', class: 'scrmgr-ck', checked: f.scripts.length ? selectedCount === f.scripts.length : sel.has(f.id), indeterminate: selectedCount > 0 && selectedCount < f.scripts.length, onchange: e => { (f.scripts.length ? f.scripts.map(x => x.id) : [f.id]).forEach(id => e.target.checked ? sel.add(id) : sel.delete(id)); refreshSel(); } }),
-          h('button', { class: 'scrmgr-chev', onclick: tg, 'aria-label': open ? '收起文件夹' : '展开文件夹' }, folderChevron(open)),
-          h('div', { class: 'scrmgr-nm' }, [h('div', { class: 'n' }, [fIcon(f), ' ', ...hlNodes(f.name || '', q)]), h('div', { class: 'scrmgr-meta' }, `${f.scripts.length} 个脚本`)]),
-          ...rowTools(f.id, f.name || '文件夹', i === 0, i === vt.length - 1, () => dlgFolder(f.id), () => dlgDelFolder(f.id)),
-          h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: f.enabled !== false, onchange: e => { const v = e.target.checked; commitLocalPatch([f.id], { enabled: v }, '已切换'); } }),
-          h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }),
-        ]);
-        mainRowById.set(f.id, r);
-        frag.append(r);
-        if (kids) for (const [script, k] of kids) frag.append(row(script, true, k, f.scripts.length, false));
-      } else if (has(n)) { matchIds.push(n.id); frag.append(row(n, false, i, vt.length, true)); }
+        const tg = () => { if (S.accordion && !open) S.open = {}; S.open[f.id] = !open; save(); render(); if (S.accordion && !open) mainRowById.get(f.id)?.scrollIntoView({ block: 'nearest' }); if (!open) { let n = mainRowById.get(f.id)?.nextElementSibling; for (let c = 0; n && c < 14 && !n.classList.contains('fd'); c++, n = n.nextElementSibling) n.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'translateY(0)' }], ANIM); } };
+        jobs.push(() => {
+          let r;
+          r = h('div', { class: 'scrmgr-row fd' + (f.enabled === false ? ' off' : ''), 'data-id': f.id, style: okColor(f.color) ? `--scrmgr-row-accent:${f.color}` : '' }, [
+            hdl(f.id, () => r),
+            h('input', { type: 'checkbox', class: 'scrmgr-ck', checked: f.scripts.length ? selectedCount === f.scripts.length : sel.has(f.id), indeterminate: selectedCount > 0 && selectedCount < f.scripts.length, onchange: e => { (f.scripts.length ? f.scripts.map(x => x.id) : [f.id]).forEach(id => e.target.checked ? sel.add(id) : sel.delete(id)); refreshSel(); } }),
+            h('button', { class: 'scrmgr-chev', onclick: tg, 'aria-label': open ? '收起文件夹' : '展开文件夹' }, folderChevron(open)),
+            h('div', { class: 'scrmgr-nm' }, [h('div', { class: 'n' }, [fIcon(f), ' ', ...hlNodes(f.name || '', q)]), h('div', { class: 'scrmgr-meta' }, `${f.scripts.length} 个脚本`)]),
+            ...rowTools(f.id, f.name || '文件夹', i === 0, i === vt.length - 1, () => dlgFolder(f.id), () => dlgDelFolder(f.id)),
+            h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: f.enabled !== false, onchange: e => { const v = e.target.checked; commitLocalPatch([f.id], { enabled: v }, '已切换'); } }),
+            h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }),
+          ]);
+          mainRowById.set(f.id, r);
+          return r;
+        });
+        if (kids) for (const [script, k] of kids) jobs.push(() => row(script, true, k, f.scripts.length, false));
+      } else if (has(n)) { matchIds.push(n.id); jobs.push(() => row(n, false, i, vt.length, true)); }
     }
-    if (loadFail) frag.append(h('div', { class: 'scrmgr-empty' }, btn('重试读取', () => { load(); render(); }, 'pri')));
-    else if (!frag.childNodes.length) frag.append(h('div', { class: 'scrmgr-empty' }, qq ? '没有匹配的脚本' : '这里还没有脚本'));
-    el.list.append(frag);
-    syncFolderRefraction(el.list);
-    const openRow = menuId && trayItems.has(menuId) && mainRowById.get(menuId);
-    if (openRow) { const t = makeTray(menuId); t.classList.add('on'); openRow.after(t); } else menuId = '';
-    el.list.scrollTop = st; updBar(); syncExpandBtns(); if (el.stuck) { el.stuck.dataset.id = ''; updStuck(); }
+    if (loadFail) jobs.push(() => h('div', { class: 'scrmgr-empty' }, btn('重试读取', () => { load(); render(); }, 'pri')));
+    else if (!jobs.length) jobs.push(() => h('div', { class: 'scrmgr-empty' }, qq ? '没有匹配的脚本' : '这里还没有脚本'));
+    smPaintList(el.list, jobs, st, () => {
+      _smMainDomValid = true;
+      syncFolderRefraction(el.list);
+      updBar(); syncExpandBtns();
+      if (el.stuck) { el.stuck.dataset.id = ''; updStuck(); }
+    }, () => {
+      syncFolderRefraction(el.list);
+      const openRow = menuId && trayItems.has(menuId) && mainRowById.get(menuId);
+      if (openRow) { const t = makeTray(menuId); t.classList.add('on'); openRow.after(t); } else menuId = '';
+      if (el.stuck) updStuck();
+    });
   }
   // —— 通用按钮排序 helper（上工具栏 / 下底栏 / 小面板共用） ——
   function orderedKeys(defaultKeys, customOrder, sortOn) {
@@ -3135,8 +3169,16 @@
     try { quickConfigPreviewRefresh?.(); } catch {}
     if (el.theme) el.theme.textContent = '外观';
     if (el.ctl) el.ctl.textContent = S.ctl === 'native' ? '原生控件' : '胶囊控件';
-    try { window.__stmgr_rx?.applySharedTheme?.(getAppearanceSnapshot()); } catch {}
+    try {
+      const _snap = getAppearanceSnapshot();
+      const _sig = JSON.stringify(_snap);
+      if (_sig !== lastThemeSnapSig) {
+        lastThemeSnapSig = _sig;
+        window.__stmgr_rx?.applySharedTheme?.(_snap);
+      }
+    } catch {}
   }
+  let lastThemeSnapSig = '';
   function getAppearanceSnapshot() {
     const dark = themeIsDark(S.theme);
     const acc = pickAccent(dark);
@@ -3291,8 +3333,8 @@
     try { applySharedPrefs(window.__stmgr_coord?.getSharedPrefs?.()); } catch {}
     if (quickOn()) hideQuick(); el.root.classList.add('on'); liftRoot(); applyTheme(); menuId = ''; sbMore = false;
     const cached = baseSig !== null && !loadFail && baseScope === S.scope && baseOwner === ownerKey(S.scope);
-    if (!cached) load();
-    renderTabs(); render();
+    if (!cached) { load(); renderTabs(); render(); }
+    else if (!_smMainDomValid || !el.list || !el.list.childNodes.length) { renderTabs(); render(); }
     if (el.toolScroll) updateFade(el.toolScroll);
     el.sb?.querySelectorAll('.scrmgr-sbbox').forEach(updateFade);
     if (cached) P.requestAnimationFrame(() => setTimeout(() => {
@@ -3371,23 +3413,25 @@
       if (!showSearch && qq2) { qq2 = ''; if (el.qsearchInput) el.qsearchInput.value = ''; }
     }
     const k = qq2.trim().toLowerCase(), has = s => !k || (s.name || '').toLowerCase().includes(k);
-    const frag = D.createDocumentFragment(); el.qlist.textContent = ''; el.qtabs.textContent = '';
+    const jobs = []; el.qtabs.textContent = '';
     [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'scrmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
     for (const n of vt) {
-      if (n.type !== 'folder') { if (has(n)) frag.append(qRow(n)); continue; }
+      if (n.type !== 'folder') { if (has(n)) jobs.push(() => qRow(n)); continue; }
       const fm = !k || (n.name || '').toLowerCase().includes(k), isOpen = k ? true : !!S.open[n.id];
       let hasMatch = fm; if (!fm) for (const script of n.scripts) if (has(script)) { hasMatch = true; break; }
       if (!hasMatch) continue;
       const tg = () => { if (S.accordion && !isOpen) S.open = {}; S.open[n.id] = !isOpen; save(); renderQuick(); };
-      const folderRow = h('div', { class: 'scrmgr-row fd' + (n.enabled === false ? ' off' : ''), 'data-id': n.id, style: okColor(n.color) ? `--scrmgr-row-accent:${n.color}` : '' }, [
-        h('button', { class: 'scrmgr-chev', onclick: tg, 'aria-label': isOpen ? '收起文件夹' : '展开文件夹' }, folderChevron(isOpen)),
-        h('div', { class: 'scrmgr-nm', onclick: tg }, h('div', { class: 'n' }, [fIcon(n), ' ', ...hlNodes(n.name || '', qq2), `（${n.scripts.length}）`])),
-        qTrash(() => dlgDelFolder(n.id)),
-        qSwitch(n.enabled !== false, false, e => { const v = e.target.checked; commitLocalPatch([n.id], { enabled: v }, '已切换'); }),
-        h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }),
-      ]);
-      quickRowById.set(n.id, folderRow); frag.append(folderRow);
-      if (isOpen) for (const script of n.scripts) if (fm || has(script)) frag.append(qRow(script, true));
+      jobs.push(() => {
+        const folderRow = h('div', { class: 'scrmgr-row fd' + (n.enabled === false ? ' off' : ''), 'data-id': n.id, style: okColor(n.color) ? `--scrmgr-row-accent:${n.color}` : '' }, [
+          h('button', { class: 'scrmgr-chev', onclick: tg, 'aria-label': isOpen ? '收起文件夹' : '展开文件夹' }, folderChevron(isOpen)),
+          h('div', { class: 'scrmgr-nm', onclick: tg }, h('div', { class: 'n' }, [fIcon(n), ' ', ...hlNodes(n.name || '', qq2), `（${n.scripts.length}）`])),
+          qTrash(() => dlgDelFolder(n.id)),
+          qSwitch(n.enabled !== false, false, e => { const v = e.target.checked; commitLocalPatch([n.id], { enabled: v }, '已切换'); }),
+          h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }),
+        ]);
+        quickRowById.set(n.id, folderRow); return folderRow;
+      });
+      if (isOpen) for (const script of n.scripts) if (fm || has(script)) jobs.push(() => qRow(script, true));
     }
     {
       const on = vmActive(vc), viewButtons = [];
@@ -3397,14 +3441,18 @@
       if (viewButtons.length) el.qtabs.append(h('span', { class: 'scrmgr-qvw' }, viewButtons));
     }
     fillQBar(el.qft, S.qbar, true);
-    if (!frag.childNodes.length) frag.append(h('div', { class: 'scrmgr-empty' }, k ? '没有匹配的脚本' : '这里还没有脚本'));
-    el.qlist.append(frag); syncFolderRefraction(el.qlist); el.qlist.scrollTop = st;
+    if (!jobs.length) jobs.push(() => h('div', { class: 'scrmgr-empty' }, k ? '没有匹配的脚本' : '这里还没有脚本'));
+    smPaintList(el.qlist, jobs, st, () => { _smQuickDomValid = true; syncFolderRefraction(el.qlist); }, () => syncFolderRefraction(el.qlist));
   }
   function openQuick() {
     if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
     try { window.__stmgr_rx?.close?.(); window.__stmgr_rx?.closeQuick?.(); window.__stmgr_coord?.setActivePane?.('script'); } catch {}
     if (el.root.classList.contains('on')) close();
-    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); load(); renderQuick(); placeQuick();
+    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme();
+    const cached = baseSig !== null && !loadFail && baseScope === S.scope && baseOwner === ownerKey(S.scope);
+    if (!cached) { load(); renderQuick(); }
+    else if (!_smQuickDomValid || !el.qlist || !el.qlist.childNodes.length) { renderQuick(); }
+    placeQuick();
   }
   function hideQuick() {
     try { el.quick.hidePopover?.(); } catch {}
@@ -4740,5 +4788,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.3.0）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.3.3）已加载');
 })();
