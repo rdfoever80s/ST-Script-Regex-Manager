@@ -32,12 +32,21 @@
       min_depth: r.minDepth ?? r.min_depth ?? null,
       max_depth: r.maxDepth ?? r.max_depth ?? null,
       _substituteRegex: r.substituteRegex ?? 0,
+      _rawNative: { ...r },
     };
   }
   function _stHelperToNative(r) {
+    const base = (r && r._rawNative && typeof r._rawNative === 'object') ? { ...r._rawNative } : {};
     const placement = [];
     for (const [k, p] of Object.entries(_ST_KEY_TO_PLACE)) { if (r.source?.[k]) placement.push(p); }
+    // 保留原对象中可能存在的其他未知 placement（例如 newer ST flags）
+    if (Array.isArray(base.placement)) {
+      for (const p of base.placement) {
+        if (!_ST_PLACE_TO_KEY[p] && !placement.includes(p)) placement.push(p);
+      }
+    }
     return {
+      ...base,
       id: r.id,
       scriptName: r.script_name ?? '',
       disabled: !r.enabled,
@@ -46,7 +55,7 @@
       trimStrings: Array.isArray(r.trim_strings) ? r.trim_strings.slice() : [],
       replaceString: r.replace_string ?? '',
       placement,
-      substituteRegex: r._substituteRegex ?? 0,
+      substituteRegex: r._substituteRegex ?? base.substituteRegex ?? 0,
       minDepth: r.min_depth ?? null,
       maxDepth: r.max_depth ?? null,
       markdownOnly: !!r.destination?.display,
@@ -66,16 +75,44 @@
     return [];
   }
   async function replaceTavernRegexes(arr, opt) {
+    const scopeLabel = opt?.type || 'global';
     if (!opt || opt.type === 'global') {
       const ctx = window.SillyTavern?.getContext?.();
       if (ctx?.extensionSettings && Array.isArray(arr)) {
-        ctx.extensionSettings.regex = arr.map(_stHelperToNative);
-        try { ctx.saveSettingsDebounced?.(); } catch {}
+        const nextNative = arr.map(_stHelperToNative);
+        const cur = ctx.extensionSettings.regex;
+        let flipped = 0;
+        if (Array.isArray(cur)) {
+          const prevDisabled = new Map(cur.map(x => [x?.id, !!x?.disabled]));
+          for (const x of nextNative) {
+            if (prevDisabled.has(x?.id) && prevDisabled.get(x?.id) !== !!x?.disabled) flipped++;
+          }
+          cur.splice(0, cur.length, ...nextNative);
+        } else {
+          ctx.extensionSettings.regex = nextNative;
+        }
+        try {
+          if (typeof ctx.saveSettingsDebounced?.flush === 'function') {
+            ctx.saveSettingsDebounced();
+            ctx.saveSettingsDebounced.flush();
+          } else {
+            ctx.saveSettingsDebounced?.();
+          }
+        } catch {}
+        try {
+          if (typeof rxLog === 'function') {
+            rxLog('INFO', `酒馆正则写入 (global): ${nextNative.length} 条`, { flipped, inPlace: Array.isArray(cur) });
+          }
+        } catch {}
         return;
       }
     }
     if (window.TavernHelper && typeof window.TavernHelper.replaceTavernRegexes === 'function') {
-      return window.TavernHelper.replaceTavernRegexes(arr, opt);
+      const r = await window.TavernHelper.replaceTavernRegexes(arr, opt);
+      try {
+        if (typeof rxLog === 'function') rxLog('INFO', `酒馆正则写入 (${scopeLabel}): ${arr?.length || 0} 条`, { via: 'TavernHelper' });
+      } catch {}
+      return r;
     }
   }
   const P = window.parent, D = P.document, LS = P.localStorage;
@@ -242,6 +279,7 @@
   const trimToStr = t => Array.isArray(t) ? t.join('\n') : String(t ?? '');
   const cloneRegex = r => ({
     ...r,
+    _rawNative: r?._rawNative ? { ...r._rawNative } : undefined,
     source: { ...defaultSource(), ...(r?.source && typeof r.source === 'object' ? r.source : {}) },
     destination: { ...defaultDest(), ...(r?.destination && typeof r.destination === 'object' ? r.destination : {}) },
     trim_strings: Array.isArray(r?.trim_strings) ? r.trim_strings.join('\n') : String(r?.trim_strings ?? ''),
@@ -2674,6 +2712,7 @@
       box,
     ]), [
       { text: '清空', fn: () => { _rxLogs.length = 0; paint(); toast('已清空日志'); return false; } },
+      { text: '强制重刷聊天', fn: () => { scheduleChatReload('manual_log', true); toast('已请求酒馆重刷当前聊天'); return false; } },
       { text: '刷新', fn: () => { paint(); return false; } },
       { text: '复制全部', cls: 'pri', fn: () => { copyLogs(); return false; } },
       { text: '关闭' },
@@ -2714,7 +2753,8 @@
       swRow('双球独立模式（隐藏分栏）', window.__stmgr_coord?.getBallMode?.() === 'dual', v => { window.__stmgr_coord?.setBallMode?.(v ? 'dual' : 'single'); }),
       h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { window.__stmgr_sm?.openBallSettings ? window.__stmgr_sm.openBallSettings(true) : dlgBall(); } }, '悬浮球外观与手势设置 ›'),
       lbl('运行日志（调试排查）'),
-      h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px', onclick: () => { dlgLogs(); } }, `查看内置日志（${_rxLogs.length} 条） ›`),
+      h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-bottom:6px', onclick: () => { dlgLogs(); } }, `查看内置日志（${_rxLogs.length} 条） ›`),
+      h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px', onclick: () => { scheduleChatReload('manual_pref', true); toast('已请求酒馆重刷当前聊天'); } }, '强制重刷当前聊天'),
     ]), [{ text: '完成', cls: 'pri' }]);
   }
 
@@ -3000,7 +3040,7 @@
   const rxQBar = () => (Array.isArray(S.qbar) ? S.qbar : ['beauty', 'save', 'undo']);
   const rxSbBar = () => (Array.isArray(S.sbBar) ? S.sbBar : ['new', 'import', 'selExpand', 'range']);
   const rxTopTools = () => ({ beauty: true, vm: true, dir: true, cfg: true, tool: true, ...(S.topTools || {}) });
-  const rxQView = () => ({ filter: true, dir: true, gear: true, ...(S.qview && typeof S.qview === 'object' ? S.qview : {}) });
+  const rxQView = () => ({ filter: true, statusFilter: true, dir: true, gear: true, ...(S.qview && typeof S.qview === 'object' ? S.qview : {}) });
 
   function rxUpdateFade(box) {
     if (!box || box.clientWidth < 10) return;
@@ -3305,6 +3345,7 @@
       const bar = orderedRxKeys(RX_QB_ITEMS.map(x => x[0]), S.qbarOrder, !!S.qbarSortOn).filter(k => rxQBar().includes(k));
       const viewBtns = [];
       if (qv.filter) viewBtns.push(h('button', { type: 'button', class: 'rxmgr-qic' }, h('i', { class: 'fa-solid fa-wand-magic-sparkles' })));
+      if (qv.statusFilter) viewBtns.push(h('button', { type: 'button', class: 'rxmgr-qic' }, h('i', { class: 'fa-solid fa-eye' })));
       if (qv.dir) viewBtns.push(h('button', { type: 'button', class: 'rxmgr-qic' }, h('i', { class: 'fa-solid fa-arrow-down-1-9' })));
       if (qv.gear) viewBtns.push(h('button', { type: 'button', class: 'rxmgr-qic' }, svgI(GEAR)));
       const tabs = h('div', { class: 'rxmgr-tabs' }, [
@@ -3359,7 +3400,8 @@
         lbl('顶部组件 · 可单独显示'),
         swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; save(); renderQuick(); paint(); }),
         lbl('标签栏 · 可单独显示'),
-        swRow('显示筛选按钮（仅美化）', !!rxQView().filter, v => { S.qview = { ...rxQView(), filter: v }; save(); renderQuick(); paint(); }),
+        swRow('显示仅美化筛选按钮', !!rxQView().filter, v => { S.qview = { ...rxQView(), filter: v }; save(); renderQuick(); paint(); }),
+        swRow('显示状态筛选按钮（全部 / 已开启 / 已禁用）', !!rxQView().statusFilter, v => { S.qview = { ...rxQView(), statusFilter: v }; save(); renderQuick(); paint(); }),
         swRow('显示排序方向按钮', !!rxQView().dir, v => { S.qview = { ...rxQView(), dir: v }; save(); renderQuick(); paint(); }),
         swRow('显示列表视图按钮（齿轮）', !!rxQView().gear, v => { S.qview = { ...rxQView(), gear: v }; save(); renderQuick(); paint(); }),
         h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-top:6px', onclick: () => dlgVm('quick') }, '快捷面板的列表视图 ›'),
@@ -3367,7 +3409,7 @@
     };
     draw(); paint();
     modal('快捷面板配置（正则）', [pv, list], [
-      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); draw(); paintQuickBar(); renderQuick(); paint(); return false; } },
+      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); draw(); paintQuickBar(); renderQuick(); paint(); return false; } },
       { text: '完成', cls: 'pri' },
     ], { wide: true, tall: true, bodyClass: 'rxmgr-tool-external-scroll' });
   }
@@ -3382,6 +3424,7 @@
     const qvCfg = rxQView();
     const vwBtns = [
       qvCfg.filter ? h('button', { class: 'rxmgr-qic' + (vc.filter === 'beauty' ? ' on' : ''), title: '仅看美化', onclick: () => vmSet('quick', { filter: vc.filter === 'beauty' ? 'all' : 'beauty' }) }, h('i', { class: 'fa-solid fa-wand-magic-sparkles' })) : null,
+      qvCfg.statusFilter ? h('button', { class: 'rxmgr-qic' + (vc.filter === 'on' || vc.filter === 'off' ? ' on' : ''), title: '显示：' + ({ all: '全部', on: '已开启', off: '已禁用' }[vc.filter] || '全部'), onclick: () => vmSet('quick', { filter: vc.filter === 'all' ? 'on' : vc.filter === 'on' ? 'off' : 'all' }) }, h('i', { class: 'fa-solid ' + ({ on: 'fa-toggle-on', off: 'fa-toggle-off' }[vc.filter] || 'fa-eye') })) : null,
       qvCfg.dir ? h('button', { class: 'rxmgr-qic' + (vc.dir === 'desc' ? ' on' : ''), title: '正/倒序', onclick: () => vmSet('quick', { dir: vc.dir === 'desc' ? 'asc' : 'desc' }) }, h('i', { class: 'fa-solid ' + (vc.dir === 'desc' ? 'fa-arrow-up-9-1' : 'fa-arrow-down-1-9') })) : null,
       qvCfg.gear ? h('button', { class: 'rxmgr-qic' + (vmActive(vc) ? ' on' : ''), title: '筛选与视图', onclick: () => dlgVm('quick') }, svgI(GEAR)) : null,
     ].filter(Boolean);
@@ -4151,11 +4194,10 @@
     onclick: () => vmSet('main', { filter: S.vm.main.filter === 'beauty' ? 'all' : 'beauty' }),
   });
   el.vmBtn = h('button', {
-    class: 'rxmgr-b rxmgr-vm-btn', title: '切换筛选：全部 / 仅美化 / 已开启 / 已禁用',
+    class: 'rxmgr-b rxmgr-vm-btn', title: '切换筛选：全部 / 已开启 / 已禁用',
     onclick: () => {
       const cur = S.vm.main.filter;
-      const idx = QUICK_FILTER_CYCLE.indexOf(cur);
-      const next = QUICK_FILTER_CYCLE[(idx + 1) % QUICK_FILTER_CYCLE.length];
+      const next = cur === 'all' ? 'on' : cur === 'on' ? 'off' : 'all';
       vmSet('main', { filter: next });
     },
   });
@@ -4306,5 +4348,5 @@
     getQuick: () => el.quick,
   };
   P.__rxmgr_cleanup = cleanup;
-  rxLog('INFO', '正则管理器 v3.4.1 已加载');
+  rxLog('INFO', '正则管理器 v3.4.3 已加载');
 })();
