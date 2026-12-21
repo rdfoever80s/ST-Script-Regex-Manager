@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.15",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.15：正则编辑器暂存前增加 new RegExp() 语法预检（支持 /pattern/flags 与普通模式，跳过 {{macro}} 占位符），防止语法错误写入酒馆。"
+  "version": "3.5.16",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.16：修复大脚本导入分析卡顿（移除 importContentSame 重复哈希、收紧代码相似度分词上限至 64KB/6 候选）并优化液态玻璃弹窗点选下拉框卡顿。"
 }

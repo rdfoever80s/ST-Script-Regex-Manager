@@ -68,6 +68,7 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.16**：优化导入卡顿与弹窗下拉响应：移除 `importContentSame` 在字符串已相等后的重复 FNV 哈希遍历；`importCodeSketch` 代码相似度分词上限收紧为 `64 KB` / 候选 `≤ 6` 个，避免百 KB 大脚本阻塞主线程；液态玻璃弹窗 `.scrmgr-box` / `.rxmgr-box` 去掉高开销的 SVG `feTurbulence` 折射滤镜（保留毛玻璃模糊、饱和度与高光边），解决点选导入弹窗下拉选项发卡的问题。
 - **v3.5.15**：正则编辑器「暂存修改」前增加 `new RegExp()` 语法预检（支持 `/pattern/flags` 与普通表达式，自动跳过含 `{{...}}` 宏的正则），阻止写错括号/转义的坏正则进入酒馆。
 - **v3.5.14**：脚本管理器同步优化：CSS 改为单份 `adoptedStyleSheets` 优先（不支持时回退 `<style>`）并移除 2 秒后台 `keepStyle` 轮询；搜索框增加 180ms 防抖（清空 0ms 即时刷新）；拖拽自动滚动改用 `requestAnimationFrame`；撤销栈上限由 30 降为 12 以降低移动端内存占用；`doFlush` 补全 `finally` 复位锁。
 - **v3.5.13**：正则管理器 CSS 注入改为单份 `adoptedStyleSheets` 优先（不支持时回退 `<style>`），既防止外部主题插件误清 `<style>` 内容/节点，又避免双倍样式匹配开销，且无需 2.5 秒后台轮询。

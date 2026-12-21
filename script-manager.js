@@ -616,8 +616,8 @@
   }
   function importContentSame(a, b) {
     const ac = String(a?.content ?? ''), bc = String(b?.content ?? '');
-    if (ac.length <= 30 || ac.length !== bc.length || ac.length > 1024 * 1024 || ac !== bc) return false;
-    return importContentFingerprint(a) === importContentFingerprint(b);
+    if (ac.length <= 30 || ac.length !== bc.length || ac.length > 1024 * 1024) return false;
+    return ac === bc;
   }
   // 代码相似度只对名称命中的小候选集按需计算；每份代码限长并缓存 token 三元组指纹。
   // 它只用于候选排序/提示，不触发自动覆盖或批量合并。
@@ -625,7 +625,7 @@
     if (!script || typeof script !== 'object') return null;
     const cached = importCodeSketchCache.get(script); if (cached !== undefined) return cached || null;
     const content = String(script.content ?? '');
-    if (content.length < 80 || content.length > 256 * 1024) { importCodeSketchCache.set(script, false); return null; }
+    if (content.length < 80 || content.length > 64 * 1024) { importCodeSketchCache.set(script, false); return null; }
     let tokens = content.match(/[\p{L}_$][\p{L}\p{N}_$]*|\d+(?:\.\d+)?|===|!==|=>|==|!=|<=|>=|&&|\|\||\?\?|[^\s]/gu) || [];
     if (tokens.length < 9) { importCodeSketchCache.set(script, false); return null; }
     if (tokens.length > 6000) tokens = tokens.slice(0, 3000).concat(tokens.slice(-3000));
@@ -2099,7 +2099,7 @@
       const exactCandidates = exact.map(e => ({ ...e, matchKind: 'exact', codeSame: importContentSame(script, e.s) }));
       const familyCandidates = [...familyMap.values()], nearCandidates = [...nearMap.values()];
       // 小候选集才做代码 token 相似度；脚本库很大或候选过多时自动跳过，避免拖慢导入。
-      if (exactCandidates.length + familyCandidates.length + nearCandidates.length <= 12) {
+      if (exactCandidates.length + familyCandidates.length + nearCandidates.length <= 6) {
         for (const c of [...exactCandidates, ...familyCandidates, ...nearCandidates]) {
           if (!c.codeSame) c.codeScore = importCodeSimilarity(script, c.s);
         }
@@ -3709,7 +3709,7 @@
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-win{background:radial-gradient(ellipse 95% 42% at 18% 0%,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 38%,transparent 72%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.12) 0%,rgba(255,150,210,.07) 42%,transparent 78%),var(--scrmgr-panel-bg);border-color:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.42),inset 1.5px 0 0 rgba(255,255,255,.18),inset 0 -1.5px 0 rgba(120,210,255,.22),inset -1.5px 0 0 rgba(255,150,210,.16),inset 0 14px 26px -12px rgba(255,255,255,.16),inset 0 -18px 30px -14px rgba(0,0,0,.3),0 22px 60px rgba(0,0,0,.34)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-sb.is-float{overflow:hidden;background:color-mix(in srgb,var(--scrmgr-base) 22%,transparent);border:1px solid rgba(255,255,255,.12)!important;-webkit-backdrop-filter:blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(120,210,255,.16),0 8px 24px rgba(0,0,0,.22)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=frosted] .scrmgr-box,:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:var(--scrmgr-panel-border);backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(132%);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(132%);box-shadow:0 12px 42px rgba(0,0,0,.28)}
-:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:radial-gradient(ellipse 90% 42% at 16% 0%,rgba(255,255,255,.2) 0%,rgba(255,255,255,.04) 40%,transparent 75%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.11) 0%,rgba(255,150,210,.06) 45%,transparent 80%),color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:rgba(255,255,255,.24);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1.5px 0 rgba(120,210,255,.2),inset -1px 0 0 rgba(255,150,210,.14),inset 0 10px 22px -12px rgba(255,255,255,.15),0 16px 48px rgba(0,0,0,.32)}
+:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:radial-gradient(ellipse 90% 42% at 16% 0%,rgba(255,255,255,.2) 0%,rgba(255,255,255,.04) 40%,transparent 75%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.11) 0%,rgba(255,150,210,.06) 45%,transparent 80%),color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:rgba(255,255,255,.24);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1.5px 0 rgba(120,210,255,.2),inset -1px 0 0 rgba(255,150,210,.14),inset 0 10px 22px -12px rgba(255,255,255,.15),0 16px 48px rgba(0,0,0,.32)}
 .scrmgr-appearance{display:flex;flex-direction:column;gap:6px}.scrmgr-appearance .scrmgr-lb{margin:7px 0 0}.scrmgr-appearance .scrmgr-fl-rg{display:flex;align-items:center;gap:10px}.scrmgr-appearance input[type=range]{flex:1;min-width:0;accent-color:var(--scrmgr-acc)}
 .scrmgr-index-status{display:flex;flex-direction:column;gap:9px}.scrmgr-index-line{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:7px;border-bottom:1px solid var(--scrmgr-line)}.scrmgr-index-value{font-size:12px;text-align:right;max-width:65%;word-break:break-all}
 .scrmgr-win{width:min(800px,100vw);height:min(94dvh,940px);display:flex;flex-direction:column;overflow:hidden;position:relative;border-radius:14px;font-size:14px}
