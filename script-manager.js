@@ -416,13 +416,14 @@
       await replaceScriptTrees(keepData(sh(trees), fresh), { type });
       if (baseScope === type) baseSig = treeSig(getScriptTrees({ type }));
     } catch (e) { return stop('同步失败：' + (e?.message || e)); }
-    flushing = false; LS.removeItem(K.re);
+    finally { flushing = false; }
+    LS.removeItem(K.re);
     if (again || v !== ver) { again = false; schedule(200); return; }
     [el.sync, el.qsync].forEach(e => e && (e.textContent = '✓ 已同步'));
   }
   function rememberUndo(previous, meta = {}) {
     undo.push({ tree: previous, dup: meta.dup !== false, count: meta.count !== false, prune: meta.prune !== false, index: !!meta.index, ids: meta.ids || null });
-    if (undo.length > 30) undo.shift();
+    if (undo.length > 12) undo.shift();
   }
   // 乐观更新：结构性操作沿用原子提交；提交后只建立一次定位索引，避免多个独立全树遍历。
   function commit(fn, okMsg = '已完成', now = false, dupDirtyOnChange = true, maintenance = {}) {
@@ -2491,7 +2492,13 @@
     if (multi) ghost.append(h('span', { class: 'scrmgr-bd a' }, `×${sel.size}`));
     el.root.append(ghost); rowEl.classList.add('dragging');
     let spec = null, mark = null, speed = 0;
-    const iv = setInterval(() => { if (speed) el.list.scrollTop += speed; }, 16);
+    let rafId = 0, alive = true;
+    const stepScroll = () => {
+      if (!alive) return;
+      if (speed) el.list.scrollTop += speed;
+      rafId = requestAnimationFrame(stepScroll);
+    };
+    rafId = requestAnimationFrame(stepScroll);
     const clearMark = () => { mark && mark.classList.remove('dbef', 'daft', 'din'); mark = null; spec = null; };
     const mv = e => {
       ghost.style.top = (e.clientY - 20) + 'px';
@@ -2508,7 +2515,7 @@
       spec = s; mark = m; m.classList.add(s.pos === 'before' ? 'dbef' : s.pos === 'after' ? 'daft' : 'din');
     };
     const up = ev => {
-      clearInterval(iv); hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); hd.removeEventListener('lostpointercapture', up);
+      alive = false; cancelAnimationFrame(rafId); hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); hd.removeEventListener('lostpointercapture', up);
       ghost.remove(); rowEl.classList.remove('dragging'); const sp = spec; clearMark(); dragging = false;
       if (sp && ev?.type !== 'pointercancel') commit(t => { const ids = multi ? selIds() : [id]; if (moveMany(t, ids, sp) === false) return false; if (multi) ids.forEach(i => sel.delete(i)); return '已调整位置'; }, '已完成', false, false);
     };
@@ -4890,13 +4897,30 @@
     svgDefs.innerHTML = '<defs><filter id="scrmgr-liquid-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.015" numOctaves="2" seed="7" result="noise"/><feGaussianBlur in="noise" stdDeviation="2.6" result="soft"/><feDisplacementMap in="SourceGraphic" in2="soft" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
     D.body.append(svgDefs);
   } catch {}
-  const styleEl = h('style', { id: STY }, CSS); D.head.append(styleEl);
-  let sheet = null; try { sheet = new P.CSSStyleSheet(); sheet.replaceSync(CSS); D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet]; } catch {}
-  // 主题导入等操作可能清掉 head 里的 <style>：被移除时自动补回，并有一份不依赖节点的备份样式表
-  const keepStyle = () => { try { if (sheet && !D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet]; if (!styleEl.isConnected) D.head.append(styleEl); } catch {} };
+  let sheet = null, styleEl = null;
+  try {
+    sheet = new P.CSSStyleSheet();
+    sheet.replaceSync(CSS);
+    D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet];
+  } catch {
+    sheet = null;
+    styleEl = h('style', { id: STY }, CSS);
+    D.head.append(styleEl);
+  }
+  // 优先单份 adoptedStyleSheets 防主题清空 <style>；不支持时回退节点并由 MutationObserver 即时补回
+  const keepStyle = () => {
+    try {
+      if (sheet) {
+        if (!D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet];
+      } else if (styleEl && !styleEl.isConnected) {
+        D.head.append(styleEl);
+      }
+    } catch {}
+  };
   const styleWatch = new P.MutationObserver(keepStyle); styleWatch.observe(D.head, { childList: true });
-  const styleTimer = setInterval(keepStyle, 2000);
-  const sbx = searchBox('搜索名称…', v => { q = v; render(); }, 'flex:1;min-width:120px');
+  const styleTimer = 0;
+  let sbxTimer = 0;
+  const sbx = searchBox('搜索名称…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 180 : 0); }, 'flex:1;min-width:120px');
   el.rangeBtn = btn('区间全选', toggleRangePick);
   el.theme = btn('外观', dlgAppearance);
   el.ctl = btn('', () => { S.ctl = S.ctl === 'native' ? 'capsule' : 'native'; save(); applyTheme(); });
@@ -5072,7 +5096,7 @@
     _stopQrAll();
     _syncQrAssistantApi(false);
     try { D.getElementById(QR_GRP_ID)?.remove(); } catch {}
-    try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
+    try { styleWatch.disconnect(); clearTimeout(sbxTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
     appearancePreviewRefresh = null; highlightPreviewRefresh = null;
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
     [ROOT, STY, WAND, BALL, QUICK, 'scrmgr-liquid-defs', QR_BTN_ID].forEach(i => D.getElementById(i)?.remove()); ballEl = null;

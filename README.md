@@ -68,6 +68,10 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.15**：正则编辑器「暂存修改」前增加 `new RegExp()` 语法预检（支持 `/pattern/flags` 与普通表达式，自动跳过含 `{{...}}` 宏的正则），阻止写错括号/转义的坏正则进入酒馆。
+- **v3.5.14**：脚本管理器同步优化：CSS 改为单份 `adoptedStyleSheets` 优先（不支持时回退 `<style>`）并移除 2 秒后台 `keepStyle` 轮询；搜索框增加 180ms 防抖（清空 0ms 即时刷新）；拖拽自动滚动改用 `requestAnimationFrame`；撤销栈上限由 30 降为 12 以降低移动端内存占用；`doFlush` 补全 `finally` 复位锁。
+- **v3.5.13**：正则管理器 CSS 注入改为单份 `adoptedStyleSheets` 优先（不支持时回退 `<style>`），既防止外部主题插件误清 `<style>` 内容/节点，又避免双倍样式匹配开销，且无需 2.5 秒后台轮询。
+- **v3.5.12**：正则管理器安全与性能优化：为写入链路增加 `_withRxWriteLock` 串行互斥锁；`toggleRegexSwitch` / `toggleFolderSwitch` 增加 `ownerKey` 防串卡校验并改为防抖落盘（仅手动总保存执行 `flush`），不再静默吞掉保存异常；`rxEq` 补全 `substituteRegex` 比较且 `sameAsBase` 去掉多余 `cloneRegex`；改为单份 `<style>` 注入并移除后台 2.5 秒 `keepStyle` 轮询；搜索防抖由 110ms 优化至 200ms。
 - **v3.5.11**：修复正则「总保存」后立即触发 `SETTINGS_UPDATED` 与 `reloadCurrentChat()` 并发冲突导致聊天界面被清空显示 `This chat has no messages` 的恶性 Bug（改为单飞互斥锁 + 防抖 + 空聊天保护与自动重试）；同时修复全局正则 `trimStrings` 在保存时被清空的问题。
 - **v3.5.10**：撤回 v3.5.7–v3.5.9 的自定义导入位置面板与偏好开关，恢复原版原生 `<select>` 下拉框（保留「文件夹 / 分组」前缀与重复项原提示文案）。
 - **v3.5.9**：调整「导入位置选择器」显示规则：默认主题面板模式仅显示同步图标与名称（无「文件夹 / 分组」前缀）；切到原生下拉模式时保留「文件夹 / 分组」前缀便于区分。

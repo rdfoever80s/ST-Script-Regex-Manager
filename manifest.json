@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.11",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.11：修复正则保存后并发 reloadCurrentChat 导致聊天窗口误显示为空消息的恶性 Bug，并修复全局正则 trimStrings 保存丢失。"
+  "version": "3.5.15",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.15：正则编辑器暂存前增加 new RegExp() 语法预检（支持 /pattern/flags 与普通模式，跳过 {{macro}} 占位符），防止语法错误写入酒馆。"
 }

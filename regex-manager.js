@@ -74,7 +74,13 @@
     }
     return [];
   }
-  async function replaceTavernRegexes(arr, opt) {
+  let _rxWriteChain = Promise.resolve();
+  const _withRxWriteLock = fn => {
+    const run = _rxWriteChain.then(fn, fn);
+    _rxWriteChain = run.catch(() => {});
+    return run;
+  };
+  async function replaceTavernRegexes(arr, opt, { flush = false } = {}) {
     const scopeLabel = opt?.type || 'global';
     if (!opt || opt.type === 'global') {
       const ctx = window.SillyTavern?.getContext?.();
@@ -92,16 +98,21 @@
           ctx.extensionSettings.regex = nextNative;
         }
         try {
-          if (typeof ctx.saveSettingsDebounced?.flush === 'function') {
+          if (flush && typeof ctx.saveSettingsDebounced?.flush === 'function') {
             ctx.saveSettingsDebounced();
             ctx.saveSettingsDebounced.flush();
-          } else {
-            ctx.saveSettingsDebounced?.();
+          } else if (typeof ctx.saveSettingsDebounced === 'function') {
+            ctx.saveSettingsDebounced();
+          } else if (typeof ctx.saveSettings === 'function') {
+            ctx.saveSettings();
           }
-        } catch {}
+        } catch (se) {
+          try { if (typeof rxLog === 'function') rxLog('ERR', `settings.json 保存触发失败 (global)`, String(se?.message || se)); } catch {}
+          throw se;
+        }
         try {
           if (typeof rxLog === 'function') {
-            rxLog('INFO', `酒馆正则写入 (global): ${nextNative.length} 条`, { flipped, inPlace: Array.isArray(cur) });
+            rxLog('INFO', `酒馆正则写入 (global): ${nextNative.length} 条`, { flipped, inPlace: Array.isArray(cur), flush });
           }
         } catch {}
         return;
@@ -681,10 +692,11 @@
       && !!as.user_input === !!bs.user_input && !!as.ai_output === !!bs.ai_output && !!as.slash_command === !!bs.slash_command
       && !!as.world_info === !!bs.world_info && !!as.reasoning === !!bs.reasoning
       && !!ad.display === !!bd.display && !!ad.prompt === !!bd.prompt
-      && (a.min_depth ?? null) === (b.min_depth ?? null) && (a.max_depth ?? null) === (b.max_depth ?? null);
+      && (a.min_depth ?? null) === (b.min_depth ?? null) && (a.max_depth ?? null) === (b.max_depth ?? null)
+      && Number(a._substituteRegex ?? a._rawNative?.substituteRegex ?? 0) === Number(b._substituteRegex ?? b._rawNative?.substituteRegex ?? 0);
   };
   // 酒馆里的正则在本次读取后是否被外部改过（顺序、数量、任一字段）
-  const sameAsBase = list => list.length === baseOrder.length && list.every((r, i) => r.id === baseOrder[i] && rxEq(cloneRegex(r), baseMap.get(r.id)));
+  const sameAsBase = list => list.length === baseOrder.length && list.every((r, i) => r.id === baseOrder[i] && rxEq(r, baseMap.get(r.id)));
   const assignSeq = n => { if (n?.id && !(n.id in seq)) { seq[n.id] = ++seqMax; return true; } return false; };
   const sh = t => t.map(n => n.type === 'folder' ? { ...n, scripts: n.scripts.map(s => cloneRegex(s)) } : cloneRegex(n));
   const flat = t => {
@@ -1257,29 +1269,36 @@
         return;
       }
       try {
-        const fresh = getTavernRegexes(scopeOpt(baseScope));
-        const idx = fresh.findIndex(x => x.id === id);
-        if (idx < 0) {
-          stage(t => { const l = locate(t, id); if (l) l.node.enabled = checked; }, '该美化在酒馆中已变动，已暂存（请总保存）');
-          return;
-        }
-        const nextFresh = fresh.map((x, i) => i === idx ? { ...x, enabled: checked } : x);
-        await replaceTavernRegexes(nextFresh, scopeOpt(baseScope));
-        node.enabled = checked;
-        const baseObj = baseMap.get(id);
-        if (baseObj) baseObj.enabled = checked;
-        baseRawSig = rawRegexFingerprint(nextFresh);
-        // 只更新该行视觉状态，避免重建长列表
-        for (const rowEl of [mainRowById.get(id), quickRowById.get(id)]) {
-          if (rowEl) {
-            rowEl.classList.toggle('off', !checked);
-            const sw = rowEl.querySelector('.rxmgr-sw');
-            if (sw && sw.checked !== checked) sw.checked = checked;
+        await _withRxWriteLock(async () => {
+          if (ownerKey(baseScope) !== baseOwner) {
+            toast('当前预设或角色卡已切换，已阻止串卡写入，请先刷新', true, 4200);
+            render();
+            return;
           }
-        }
-        syncDirtyUI();
-        scheduleChatReload('toggle_regex');
-        toast(`✓ 已实时${checked ? '启用' : '禁用'}${isBeauty(node) ? '美化' : '隐藏规则'}`);
+          const fresh = getTavernRegexes(scopeOpt(baseScope));
+          const idx = fresh.findIndex(x => x.id === id);
+          if (idx < 0) {
+            stage(t => { const l = locate(t, id); if (l) l.node.enabled = checked; }, '该美化在酒馆中已变动，已暂存（请总保存）');
+            return;
+          }
+          const nextFresh = fresh.map((x, i) => i === idx ? { ...x, enabled: checked } : x);
+          await replaceTavernRegexes(nextFresh, scopeOpt(baseScope), { flush: false });
+          node.enabled = checked;
+          const baseObj = baseMap.get(id);
+          if (baseObj) baseObj.enabled = checked;
+          baseRawSig = rawRegexFingerprint(nextFresh);
+          // 只更新该行视觉状态，避免重建长列表
+          for (const rowEl of [mainRowById.get(id), quickRowById.get(id)]) {
+            if (rowEl) {
+              rowEl.classList.toggle('off', !checked);
+              const sw = rowEl.querySelector('.rxmgr-sw');
+              if (sw && sw.checked !== checked) sw.checked = checked;
+            }
+          }
+          syncDirtyUI();
+          scheduleChatReload('toggle_regex');
+          toast(`✓ 已实时${checked ? '启用' : '禁用'}${isBeauty(node) ? '美化' : '隐藏规则'}`);
+        });
       } catch (e) {
         toast('实时切换失败：' + (e?.message || e), true, 4000);
         render();
@@ -1321,22 +1340,30 @@
         return;
       }
       try {
-        const ids = new Set(f.scripts.map(s => s.id));
-        const fresh = getTavernRegexes(scopeOpt(baseScope));
-        const nextFresh = fresh.map(x => ids.has(x.id) ? { ...x, enabled: checked } : x);
-        await replaceTavernRegexes(nextFresh, scopeOpt(baseScope));
-        f.enabled = checked;
-        f.scripts.forEach(s => {
-          s.enabled = checked;
-          const b = baseMap.get(s.id);
-          if (b) b.enabled = checked;
+        const handled = await _withRxWriteLock(async () => {
+          if (ownerKey(baseScope) !== baseOwner) {
+            toast('当前预设或角色卡已切换，已阻止串卡写入，请先刷新', true, 4200);
+            render();
+            return true;
+          }
+          const ids = new Set(f.scripts.map(s => s.id));
+          const fresh = getTavernRegexes(scopeOpt(baseScope));
+          const nextFresh = fresh.map(x => ids.has(x.id) ? { ...x, enabled: checked } : x);
+          await replaceTavernRegexes(nextFresh, scopeOpt(baseScope), { flush: false });
+          f.enabled = checked;
+          f.scripts.forEach(s => {
+            s.enabled = checked;
+            const b = baseMap.get(s.id);
+            if (b) b.enabled = checked;
+          });
+          baseRawSig = rawRegexFingerprint(nextFresh);
+          syncDirtyUI();
+          render();
+          scheduleChatReload('toggle_folder');
+          toast(`✓ 已实时${checked ? '启用' : '禁用'}分组「${f.name}」（纯显示项）`);
+          return true;
         });
-        baseRawSig = rawRegexFingerprint(nextFresh);
-        syncDirtyUI();
-        render();
-        scheduleChatReload('toggle_folder');
-        toast(`✓ 已实时${checked ? '启用' : '禁用'}分组「${f.name}」（纯显示项）`);
-        return;
+        if (handled) return;
       } catch (e) {
         toast('分组实时切换失败，已改为暂存：' + (e?.message || e), true, 3800);
       }
@@ -1394,7 +1421,7 @@
         if (!overwrite) return;
       }
       const out = buildSaveOrder().map(r => cloneRegex(r));
-      await replaceTavernRegexes(out, scopeOpt(baseScope));
+      await _withRxWriteLock(() => replaceTavernRegexes(out, scopeOpt(baseScope), { flush: true }));
       saveFolderLayout(trees, baseScope, baseOwner);
       baseMap = new Map(out.map(r => [r.id, cloneRegex(r)]));
       baseOrder = out.map(r => r.id);
@@ -1889,6 +1916,17 @@
       {
         text: '暂存修改', cls: 'pri', fn: () => {
           const nm = name.value.trim(); if (!nm) { toast('名称不能为空', true); return false; }
+          const rawPat = String(find.value ?? '');
+          if (rawPat.trim() && !rawPat.includes('{{')) {
+            try {
+              const lit = rawPat.match(/^\/([\s\S]*)\/([dgimsuvy]*)$/);
+              if (lit) new RegExp(lit[1], lit[2]);
+              else new RegExp(rawPat);
+            } catch (reErr) {
+              toast('正则语法有误：' + (reErr?.message || reErr), true, 4800);
+              return false;
+            }
+          }
           const minV = minIn.value.trim() === '' ? null : Number(minIn.value);
           const maxV = maxIn.value.trim() === '' ? null : Number(maxIn.value);
           const updated = {
@@ -4263,14 +4301,30 @@
     svgDefs.innerHTML = '<defs><filter id="rxmgr-liquid-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.015" numOctaves="2" seed="7" result="noise"/><feGaussianBlur in="noise" stdDeviation="2.6" result="soft"/><feDisplacementMap in="SourceGraphic" in2="soft" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
     D.body.append(svgDefs);
   } catch {}
-  const styleEl = h('style', { id: STY }, CSS); D.head.append(styleEl);
-  let sheet = null; try { sheet = new P.CSSStyleSheet(); sheet.replaceSync(CSS); D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet]; } catch {}
-  const keepStyle = () => { try { if (sheet && !D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet]; if (!styleEl.isConnected) D.head.append(styleEl); } catch {} };
+  let sheet = null, styleEl = null;
+  try {
+    sheet = new P.CSSStyleSheet();
+    sheet.replaceSync(CSS);
+    D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet];
+  } catch {
+    sheet = null;
+    styleEl = h('style', { id: STY }, CSS);
+    D.head.append(styleEl);
+  }
+  const keepStyle = () => {
+    try {
+      if (sheet) {
+        if (!D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet];
+      } else if (styleEl && !styleEl.isConnected) {
+        D.head.append(styleEl);
+      }
+    } catch {}
+  };
   const styleWatch = new P.MutationObserver(keepStyle); styleWatch.observe(D.head, { childList: true });
-  const styleTimer = setInterval(keepStyle, 2500);
+  const styleTimer = 0;
 
   let sbxTimer = 0;
-  const sbx = searchBox('搜索名称或正则…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 110 : 0); }, 'flex:1;min-width:120px');
+  const sbx = searchBox('搜索名称或正则…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 200 : 0); }, 'flex:1;min-width:120px');
   el.rangeBtn = btn('区间全选', toggleRangePick);
   el.sync = h('span', { class: 'rxmgr-sync' }, '✓ 已同步');
   el.saveBtn = btn('总保存', () => saveAll(false), 'rxmgr-save-btn');
@@ -4389,7 +4443,7 @@
     } catch {}
     try { bDragCleanup && bDragCleanup(); bResize && P.removeEventListener('resize', bResize); } catch {}
     P.removeEventListener('resize', onQuickResize);
-    try { styleWatch.disconnect(); clearInterval(styleTimer); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
+    try { styleWatch.disconnect(); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
     [ROOT, STY, WAND, BALL, QUICK, LIQUID_SVG].forEach(i => D.getElementById(i)?.remove());
     ballEl = null;
