@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.19",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.19：优化导入弹窗等待时间（索引读取增加超时竞速避免拖慢，减少大库分片 setTimeout 让出次数）。"
+  "version": "3.5.21",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.21：针对安卓 Chrome 优化下拉框抽动与交互跟手度（原生 select/input 移出 isolation:isolate 与伪元素描边遮罩、列表增加 contain:layout style、收窄开关 transition 属性、折叠展开动画提速至 180ms）。"
 }

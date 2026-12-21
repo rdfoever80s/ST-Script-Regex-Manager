@@ -68,6 +68,8 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.21**：针对安卓 Chrome 集中优化下拉框抽动与开关/折叠跟手度：将原生 `<select>` 与 `<input>` 移出 `isolation: isolate` 及 `::before`/`::after` 描边遮罩层（改为轻量静态边框，保留全部玻璃主题视觉）；滚动列表增加 `contain: layout style` 隔离重排；收窄胶囊开关 `transition` 属性；文件夹与面板展开/收起动画提速至 `180ms`。
+- **v3.5.20**：彻底移除双端液态玻璃模式下剩余 8 处嵌套的 SVG `feTurbulence` / `feDisplacementMap` 折射滤镜（主窗口、悬浮底栏、外观预览窗、快捷预览窗），保留全部毛玻璃模糊、饱和度、高光渐变与内发光，根治安卓 Chrome 点选下拉框、切换开关时的屏闪与操作卡顿。
 - **v3.5.19**：缩短脚本导入弹窗等待时间：`getImportNameIndexAsync()` 对持久化索引读取增加超时竞速（IndexedDB 800ms / 后端文件 350ms），酒馆后端响应慢时直接内存毫秒级建索引，不再卡住干等；同时放大分片步长（`900 → 2500`、`2400 → 6000`），减少 iOS Safari 上 `setTimeout(0)` 被钳制导致的额外等待。
 - **v3.5.18**：修复正则管理器新建、编辑、删除、撤销分组后只写入柏宝箱配置却未立即调用 `notifyNativeRegexPanel()` 的问题（之前要等关闭面板或手动在原生页面新建/导入才会刷进去）。
 - **v3.5.17**：消除看不见的后台空转：`load()` / `commit()` 不再无条件在 30ms/90ms 后启动全库查重（改为按需懒扫描，完全不影响导入时的名称索引查重）；持久化索引写入延后至 `1200ms` 避免与脚本树保存并发挤主线程；`_watchQrBarOnce` 移除 60 秒 `D.body subtree: true` 监听改为轻量定时探测；正则 `flushDeferredWrites` 补齐 `_withRxWriteLock` 互斥锁。
