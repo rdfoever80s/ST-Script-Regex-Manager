@@ -540,7 +540,7 @@
           const fresh = getTavernRegexes(scopeOpt(g.scope));
           const patchMap = new Map(g.items.map(it => [it.id, it.checked]));
           const nextFresh = fresh.map(x => patchMap.has(x.id) ? { ...x, enabled: patchMap.get(x.id) } : x);
-          await replaceTavernRegexes(nextFresh, scopeOpt(g.scope));
+          await _withRxWriteLock(() => replaceTavernRegexes(nextFresh, scopeOpt(g.scope), { flush: false }));
           for (const it of g.items) {
             pendingSwitchQueue.delete(it.k);
             if (g.scope === baseScope && g.owner === baseOwner) {

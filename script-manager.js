@@ -394,7 +394,7 @@
       } else indexDiskStatus = '已复用当前范围的持久化 Map 索引';
     }).catch(e => { if (loadGeneration === indexLoadGeneration && loadScope === S.scope) { indexDiskStatus = '持久化不可用，当前使用内存索引'; console.warn('[脚本管理器] 索引库读取失败', e); } });
     // 相同脚本集合再次打开时复用上次检测结果；有脏标记且没有扫描任务时才重试。
-    if (meta.signature !== dupSignature || (dupDirty && !dupBusy && !dupTimer)) scheduleDupScan(30, meta.signature);
+    if (meta.signature !== dupSignature) { dupDirty = true; dupSignaturePending = true; }
     else refreshDupRefs();
   }
   function schedule(ms) { pending = true; clearTimeout(timer); [el.sync, el.qsync].forEach(e => e && (e.textContent = '待同步')); timer = setTimeout(flush, ms); }
@@ -434,8 +434,8 @@
     const meta = rebuildTreeIndex(trees, maintenance.seq !== false);
     if (maintenance.count !== false) { scriptCount = meta.scripts; folderCount = meta.folders; }
     if (maintenance.prune !== false) pruneSelection(trees);
-    schedulePersistentIndexRefresh(550);
-    if (dupDirtyOnChange) scheduleDupScan(90, meta.signature); else refreshDupRefs();
+    schedulePersistentIndexRefresh(1200);
+    if (dupDirtyOnChange) { dupDirty = true; dupSignaturePending = true; } else refreshDupRefs();
     if (maintenance.render !== false) render();
     if (maintenance.live !== false) refreshLive();
     toast(typeof r === 'string' ? r : okMsg); schedule(now ? 0 : 700); return true;
@@ -4406,20 +4406,17 @@
       }
     } catch {}
   }
+  let _qrWatchTimer = 0;
   function _watchQrBarOnce() {
-    if (_qrWatch || !D.body) return;
-    try {
-      _qrWatch = new P.MutationObserver(() => {
-        if (!ballCfg().entries.quick) { _stopQrWatch(); return; }
-        if (D.getElementById('qr--bar')) {
-          _stopQrWatch();
-          updateQuickReplyButton(true);
-        }
-      });
-      _qrWatch.observe(D.body, { childList: true, subtree: true });
-      // 等待 #qr--bar 出现最多 60 秒，避免长期常驻监听 body
-      setTimeout(_stopQrWatch, 60000);
-    } catch {}
+    if (_qrWatch || _qrWatchTimer || !D.body) return;
+    let tries = 0;
+    const tick = () => {
+      _qrWatchTimer = 0;
+      if (!ballCfg().entries.quick) return;
+      if (D.getElementById('qr--bar')) { updateQuickReplyButton(true); return; }
+      if (++tries < 55) _qrWatchTimer = setTimeout(tick, 800);
+    };
+    _qrWatchTimer = setTimeout(tick, 800);
   }
   function _bindQrBarObs(qrBar) {
     if (_qrBarNode === qrBar && _qrBarObs) return;
