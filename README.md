@@ -68,6 +68,7 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.19**：缩短脚本导入弹窗等待时间：`getImportNameIndexAsync()` 对持久化索引读取增加超时竞速（IndexedDB 800ms / 后端文件 350ms），酒馆后端响应慢时直接内存毫秒级建索引，不再卡住干等；同时放大分片步长（`900 → 2500`、`2400 → 6000`），减少 iOS Safari 上 `setTimeout(0)` 被钳制导致的额外等待。
 - **v3.5.18**：修复正则管理器新建、编辑、删除、撤销分组后只写入柏宝箱配置却未立即调用 `notifyNativeRegexPanel()` 的问题（之前要等关闭面板或手动在原生页面新建/导入才会刷进去）。
 - **v3.5.17**：消除看不见的后台空转：`load()` / `commit()` 不再无条件在 30ms/90ms 后启动全库查重（改为按需懒扫描，完全不影响导入时的名称索引查重）；持久化索引写入延后至 `1200ms` 避免与脚本树保存并发挤主线程；`_watchQrBarOnce` 移除 60 秒 `D.body subtree: true` 监听改为轻量定时探测；正则 `flushDeferredWrites` 补齐 `_withRxWriteLock` 互斥锁。
 - **v3.5.16**：优化导入卡顿与弹窗下拉响应：移除 `importContentSame` 在字符串已相等后的重复 FNV 哈希遍历；`importCodeSketch` 代码相似度分词上限收紧为 `64 KB` / 候选 `≤ 6` 个，避免百 KB 大脚本阻塞主线程；液态玻璃弹窗 `.scrmgr-box` / `.rxmgr-box` 去掉高开销的 SVG `feTurbulence` 折射滤镜（保留毛玻璃模糊、饱和度与高光边），解决点选导入弹窗下拉选项发卡的问题。

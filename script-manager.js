@@ -2028,8 +2028,12 @@
 
   async function getImportNameIndexAsync(shouldCancel = () => false, onProgress = () => {}) {
     if (importNameIndexCache && importNameIndexCache.epoch === importNameIndexEpoch) return importNameIndexCache;
-    await ensureIndexDiskLoaded();
-    const restored = restorePersistentNameIndex(); if (restored) return restored;
+    if (!indexDiskReady) {
+      // 酒馆后端响应慢时不等远程索引文件超过 350ms；内存直接按名称建索引只需数毫秒
+      const waitMs = S.indexStore === 'idb' ? 800 : 350;
+      await Promise.race([ensureIndexDiskLoaded().catch(() => {}), new Promise(r => setTimeout(r, waitMs))]);
+    }
+    if (indexDiskReady) { const restored = restorePersistentNameIndex(); if (restored) return restored; }
     const exactIndex = new Map(), coreIndex = new Map(), gramIndex = new Map(), byId = new Map();
     const addExisting = (script, folder, list) => {
       const rn = rawName(script); if (!rn) return;
@@ -2046,15 +2050,15 @@
       if (node.type === 'folder') {
         for (const script of node.scripts) {
           addExisting(script, node, node.scripts); total++;
-          if (++work >= 900) { work = 0; onProgress(`正在建立名称索引… ${total} 个`); await dupYield(); if (shouldCancel()) return null; }
+          if (++work >= 2500) { work = 0; onProgress(`正在建立名称索引… ${total} 个`); await dupYield(); if (shouldCancel()) return null; }
         }
-      } else { addExisting(node, null, trees); total++; if (++work >= 900) { work = 0; onProgress(`正在建立名称索引… ${total} 个`); await dupYield(); if (shouldCancel()) return null; } }
+      } else { addExisting(node, null, trees); total++; if (++work >= 2500) { work = 0; onProgress(`正在建立名称索引… ${total} 个`); await dupYield(); if (shouldCancel()) return null; } }
     }
     work = 0;
     for (const meta of coreIndex.values()) for (const gram of meta.g.keys()) {
       let arr = gramIndex.get(gram); if (!arr) gramIndex.set(gram, arr = []);
       arr.push(meta);
-      if (++work >= 2400) { work = 0; await dupYield(); if (shouldCancel()) return null; }
+      if (++work >= 6000) { work = 0; await dupYield(); if (shouldCancel()) return null; }
     }
     if (shouldCancel()) return null;
     importNameIndexCache = { epoch: importNameIndexEpoch, exactIndex, coreIndex, gramIndex, byId, fromDisk: false };

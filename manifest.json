@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.18",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.18：修复正则管理器新建/编辑/删除/撤销分组后不立即通知酒馆/柏宝箱刷新界面的问题。"
+  "version": "3.5.19",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.19：优化导入弹窗等待时间（索引读取增加超时竞速避免拖慢，减少大库分片 setTimeout 让出次数）。"
 }
