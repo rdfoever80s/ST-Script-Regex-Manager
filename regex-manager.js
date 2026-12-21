@@ -52,7 +52,7 @@
       disabled: !r.enabled,
       runOnEdit: !!r.run_on_edit,
       findRegex: r.find_regex ?? '',
-      trimStrings: Array.isArray(r.trim_strings) ? r.trim_strings.slice() : [],
+      trimStrings: Array.isArray(r.trim_strings) ? r.trim_strings.slice() : (typeof r.trim_strings === 'string' && r.trim_strings.length ? r.trim_strings.split('\n') : []),
       replaceString: r.replace_string ?? '',
       placement,
       substituteRegex: r._substituteRegex ?? base.substituteRegex ?? 0,
@@ -375,6 +375,8 @@
   let nativeRegexDirty = false;
   let _chatReloadTimer = 0;
   let _chatReloadPending = false;
+  let _chatReloadRunning = false;
+  let _chatReloadQueued = false;
   function scheduleChatReload(reason = '', immediate = false) {
     if (isGen()) {
       _chatReloadPending = true;
@@ -382,29 +384,66 @@
       rxLog('WARN', `【聊天生成中】已延后刷新聊天 (${reason})`);
       return false;
     }
+    if (_chatReloadRunning) {
+      _chatReloadQueued = true;
+      rxLog('INFO', `已有刷新任务进行中，已合并排队 (${reason})`);
+      return true;
+    }
     const run = async () => {
       _chatReloadTimer = 0;
       if (isGen()) { _chatReloadPending = true; watchForIdle(); return; }
+      if (_chatReloadRunning) { _chatReloadQueued = true; return; }
       _chatReloadPending = false;
+      _chatReloadRunning = true;
+      _chatReloadQueued = false;
       try {
         const ctx = _getStCtx();
         const hasReload = typeof ctx?.reloadCurrentChat === 'function';
         const hasEmit = typeof ctx?.eventSource?.emit === 'function';
         const ev = ctx?.eventTypes?.SETTINGS_UPDATED || ctx?.event_types?.SETTINGS_UPDATED;
-        if (hasEmit && ev) ctx.eventSource.emit(ev);
-        if (hasReload) {
+        const activeChatId = ctx?.getCurrentChatId?.() ?? ctx?.chatId ?? '';
+        const prevChatLen = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
+        if (hasEmit && ev) {
+          try { await ctx.eventSource.emit(ev); } catch {}
+        }
+        // 等 SETTINGS_UPDATED 监听器落地，避免和酒馆/酒馆助手自身的 reloadCurrentChat 并发冲突导致清空聊天
+        if (hasReload && activeChatId) {
+          await new Promise(r => setTimeout(r, 120));
+          if (isGen()) { _chatReloadPending = true; watchForIdle(); return; }
           await ctx.reloadCurrentChat();
-          rxLog('INFO', `已触发酒馆刷新聊天 (${reason})`, { hasReload: true });
-        } else {
+          const afterChatLen = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
+          if (prevChatLen > 0 && afterChatLen === 0) {
+            rxLog('WARN', `检测到刷新后聊天消息暂时为空 (${reason})，正在重试一次`, { prevChatLen, afterChatLen });
+            await new Promise(r => setTimeout(r, 420));
+            if (!isGen() && typeof ctx?.reloadCurrentChat === 'function') {
+              await ctx.reloadCurrentChat();
+            }
+            const retryLen = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
+            if (retryLen === 0) {
+              rxLog('WARN', `重试后聊天消息仍为空 (${reason})，已提示切勿发消息以免覆盖存档`);
+              toast('⚠ 刷新聊天异常显示为空，请先切换聊天或刷新页面，切勿直接发消息', true, 6500);
+            }
+          } else {
+            rxLog('INFO', `已触发酒馆刷新聊天 (${reason})`, { hasReload: true, len: afterChatLen });
+          }
+        } else if (!hasReload) {
           rxLog('WARN', `未找到 ctx.reloadCurrentChat (${reason})`, { hasReload: false });
+        } else {
+          rxLog('INFO', `当前无打开的聊天，已跳过 reloadCurrentChat (${reason})`);
         }
       } catch (e) {
         rxLog('WARN', `刷新聊天失败 (${reason})`, String(e?.message || e));
+      } finally {
+        _chatReloadRunning = false;
+        if (_chatReloadQueued && !isGen()) {
+          _chatReloadQueued = false;
+          _chatReloadTimer = setTimeout(run, 300);
+        }
       }
     };
     if (_chatReloadTimer) { clearTimeout(_chatReloadTimer); _chatReloadTimer = 0; }
     if (immediate) { run(); return true; }
-    _chatReloadTimer = setTimeout(run, 180);
+    _chatReloadTimer = setTimeout(run, 240);
     return true;
   }
   function notifyNativeRegexPanel(reason = '') {
@@ -1367,7 +1406,7 @@
       undo = [];
       syncDirtyUI();
       render();
-      scheduleChatReload('save_all', true);
+      scheduleChatReload('save_all', false);
       toast('✓ 总保存成功，已推送到酒馆并刷新聊天');
     } catch (e) {
       toast('总保存失败：' + (e?.message || e), true, 5000);
