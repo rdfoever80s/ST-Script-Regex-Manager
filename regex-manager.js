@@ -1217,7 +1217,10 @@
       const wr = saveFolderLayout(trees, baseScope, baseOwner);
       baseFoldersSig = folderSig(trees);
       if (wr?.deferred) bbSuffix = '（【聊天生成中】柏宝箱写入已暂存，结束后自动同步）';
-      else if (wr?.reason === 'written') bbSuffix = '（已写入柏宝箱设置；若柏宝箱界面未刷新请重载页面）';
+      else if (wr?.reason === 'written') {
+        notifyNativeRegexPanel('stage_folder');
+        bbSuffix = '（已同步到柏宝箱）';
+      }
       else if (wr?.reason === 'verify_failed' || wr?.reason === 'error') bbSuffix = '（柏宝箱写入失败，请查看内置日志）';
     }
     rebuildIndex();
@@ -1234,7 +1237,7 @@
     if (!prev) return toast('没有可撤销的操作');
     const prevFSig = folderSig(trees);
     trees = prev;
-    if (folderSig(trees) !== prevFSig) { saveFolderLayout(trees, baseScope, baseOwner); baseFoldersSig = folderSig(trees); }
+    if (folderSig(trees) !== prevFSig) { const wr = saveFolderLayout(trees, baseScope, baseOwner); baseFoldersSig = folderSig(trees); if (wr?.reason === 'written') notifyNativeRegexPanel('undo_folder'); }
     rebuildIndex();
     pruneSelection();
     syncDirtyUI();
@@ -1386,10 +1389,11 @@
     const d = calcDirty();
     if (!d.count && !d.folderChanged) return toast('没有需要保存的改动');
     if (!d.count && d.folderChanged) {
-      saveFolderLayout();
+      const wr = saveFolderLayout();
       baseFoldersSig = folderSig(trees);
+      if (wr?.reason === 'written') notifyNativeRegexPanel('save_folder');
       syncDirtyUI();
-      return toast(hasBaiBaiGroups() && S.syncBaiBai !== false ? '已保存分组排版并写回柏宝箱' : '已保存本地分组排版');
+      return toast(hasBaiBaiGroups() && S.syncBaiBai !== false ? '已保存分组排版并同步到柏宝箱' : '已保存本地分组排版');
     }
     if (!forceNoConfirm && S.confirmSave !== false) {
       const hasDanger = [...d.added, ...d.modified, ...d.deleted].some(r => !isDisplayOnly(r));
@@ -1422,7 +1426,8 @@
       }
       const out = buildSaveOrder().map(r => cloneRegex(r));
       await _withRxWriteLock(() => replaceTavernRegexes(out, scopeOpt(baseScope), { flush: true }));
-      saveFolderLayout(trees, baseScope, baseOwner);
+      const wr = saveFolderLayout(trees, baseScope, baseOwner);
+      if (wr?.reason === 'written') nativeRegexDirty = true;
       baseMap = new Map(out.map(r => [r.id, cloneRegex(r)]));
       baseOrder = out.map(r => r.id);
       baseRawSig = rawRegexFingerprint(out);
