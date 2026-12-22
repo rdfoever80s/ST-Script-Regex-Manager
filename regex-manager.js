@@ -207,7 +207,7 @@
   S.borders = normBorders(S.borders);
   const anyBorder = b => !!(b && (b.panel || b.folder || b.row || b.btn));
   const HLD = { night: { color: '#ffe066', opacity: 62 }, day: { color: '#e6a800', opacity: 48 } };
-  const hlNorm = x => { const o = Object.assign({ on: true, mode: 'default' }, x || {}); o.day = Object.assign({ ...HLD.day }, o.day); o.night = Object.assign({ ...HLD.night }, o.night); if (!['default', 'theme', 'custom'].includes(o.mode)) o.mode = 'default'; return o; };
+  const hlNorm = x => { const o = Object.assign({ on: true, mode: 'default' }, x || {}); o.day = Object.assign({ ...HLD.day }, o.day); o.night = Object.assign({ ...HLD.night }, o.night); if (!['default', 'plugin', 'theme', 'custom'].includes(o.mode)) o.mode = 'default'; return o; };
   S.hl = hlNorm(S.hl);
   const VMD = () => ({ filter: 'all', order: 'native', dir: 'asc' });
   S.vm = { main: Object.assign(VMD(), S.vm?.main), quick: Object.assign(VMD(), S.vm?.quick) };
@@ -2582,13 +2582,28 @@
     if (dark && lumA(best) < 0.3) best = mixC(best, [255, 255, 255], 0.45);
     return best;
   }
+  function pickTavernAccent(dark) {
+    let best = null;
+    try {
+      const cs = P.getComputedStyle(D.documentElement);
+      for (const n of ['--SmartThemeQuoteColor', '--SmartThemeUnderlineColor', '--SmartThemeEmColor']) {
+        const v = cs.getPropertyValue(n).trim(); if (!v) continue;
+        const c = rgbOf(v); if (c && (!best || chroma(c) > chroma(best) + 0.04)) best = c;
+      }
+    } catch {}
+    if (!best) best = dark ? [167, 139, 250] : [116, 72, 224];
+    if (!dark && lumA(best) > 0.72) best = mixC(best, [0, 0, 0], 0.5);
+    if (dark && lumA(best) < 0.3) best = mixC(best, [255, 255, 255], 0.45);
+    return best;
+  }
   const wl = c => { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
   const cr = (a, b) => { const x = wl(a), y = wl(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   const mixRgb = (fg, a, bg) => fg.map((v, i) => Math.round(v * a + bg[i] * (1 - a)));
   function hlResolve(cfg, dark) {
     const base = dark ? [18, 18, 21] : [246, 246, 248], ink = dark ? [232, 232, 236] : [34, 34, 34];
     let rgb = null, op = dark ? HLD.night.opacity : HLD.day.opacity;
-    if (cfg.mode === 'theme') { try { rgb = pickAccent(dark).map(Math.round); } catch {} }
+    if (cfg.mode === 'plugin') { try { rgb = pickAccent(dark).map(Math.round); } catch {} }
+    else if (cfg.mode === 'theme') { try { rgb = pickTavernAccent(dark).map(Math.round); } catch {} }
     else if (cfg.mode === 'custom') { const c = dark ? cfg.night : cfg.day; rgb = rgbOf(c.color); op = Number(c.opacity) || op; }
     if (!rgb || rgb.length < 3 || rgb.some(v => !Number.isFinite(v))) { const d = dark ? HLD.night : HLD.day; rgb = rgbOf(d.color); op = d.opacity; }
     op = Math.max(25, Math.min(100, op));
@@ -2617,7 +2632,7 @@
       ctrl.textContent = '';
       ctrl.append(swRow('开启搜索高亮', d.on, v => { d.on = v; drawCtrl(); paint(); }));
       if (!d.on) return;
-      ctrl.append(lbl('颜色来源'), seg([['default', '明黄（默认）'], ['theme', '跟随酒馆主题'], ['custom', '自定义']], d.mode, v => { d.mode = v; drawCtrl(); paint(); }));
+      ctrl.append(lbl('颜色来源'), seg([['default', '明黄'], ['plugin', '插件主题'], ['theme', '酒馆主题'], ['custom', '自定义']], d.mode, v => { d.mode = v; drawCtrl(); paint(); }));
       if (d.mode === 'custom') {
         const c = d[slot];
         const cin = h('input', { type: 'color', class: 'rxmgr-color', value: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#ffe066' });
@@ -3909,7 +3924,7 @@
 .rxmgr-hl-m{background:var(--hl);color:var(--hlf);text-decoration:var(--hld);text-underline-offset:2px;border-radius:3px;padding:0 .1em}
 .rxmgr-hl-cap{font-size:10.5px;opacity:.6;margin-top:2px}
 .rxmgr-seg{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
-.rxmgr-seg .rxmgr-b{flex:1;min-width:0}
+.rxmgr-seg .rxmgr-b{flex:1 1 0;min-width:64px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;padding:6px 6px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
 .rxmgr-seg.rxmgr-seg-auto{display:flex;flex-wrap:wrap;gap:6px;overflow-x:hidden}
 .rxmgr-seg.rxmgr-seg-auto .rxmgr-b{flex:0 0 auto;min-width:0;padding:6px 12px;white-space:nowrap}
 .rxmgr-vm-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 10px;line-height:1.2}.rxmgr-vm-btn .fa-solid{margin:0}.rxmgr-vm-btn svg{width:14px;height:14px;flex:none}

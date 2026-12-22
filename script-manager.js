@@ -47,7 +47,7 @@
     try { return lum(P.getComputedStyle(D.body).color) > 0.5; } catch { return true; }
   };
   const HLD = { night: { color: '#ffe066', opacity: 62 }, day: { color: '#e6a800', opacity: 48 } };
-  function hlNorm(x) { const o = Object.assign({ on: true, mode: 'default' }, x || {}); o.day = Object.assign({ ...HLD.day }, o.day); o.night = Object.assign({ ...HLD.night }, o.night); if (!['default', 'theme', 'custom'].includes(o.mode)) o.mode = 'default'; return o; }
+  function hlNorm(x) { const o = Object.assign({ on: true, mode: 'default' }, x || {}); o.day = Object.assign({ ...HLD.day }, o.day); o.night = Object.assign({ ...HLD.night }, o.night); if (!['default', 'plugin', 'theme', 'custom'].includes(o.mode)) o.mode = 'default'; return o; }
   S.hl = hlNorm(S.hl);
   const VMD = () => ({ filter: 'all', order: 'native', dir: 'asc' });
   S.vm = { main: Object.assign(VMD(), S.vm?.main), quick: Object.assign(VMD(), S.vm?.quick) };
@@ -3008,6 +3008,20 @@
   const lumA = c => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255, chroma = c => (Math.max(...c) - Math.min(...c)) / 255;
   const mixC = (a, b, p) => a.map((v, i) => Math.round(v * (1 - p) + b[i] * p)), hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
   // 开关/选中色：跟随酒馆时，从酒馆主题变量里挑最有颜色的那个；再保证和底色拉开对比
+  function pickTavernAccent(dark) {
+    let best = null;
+    try {
+      const cs = P.getComputedStyle(D.documentElement);
+      for (const n of ['--SmartThemeQuoteColor', '--SmartThemeUnderlineColor', '--SmartThemeEmColor']) {
+        const v = cs.getPropertyValue(n).trim(); if (!v) continue;
+        const c = rgbOf(v); if (c && (!best || chroma(c) > chroma(best) + 0.04)) best = c;
+      }
+    } catch {}
+    if (!best) best = dark ? [106, 169, 255] : [47, 111, 214];
+    if (!dark && lumA(best) > 0.72) best = mixC(best, [0, 0, 0], 0.5);
+    if (dark && lumA(best) < 0.3) best = mixC(best, [255, 255, 255], 0.45);
+    return best;
+  }
   function pickAccent(dark) {
     let best = null;
     if (S.theme === 'follow') {
@@ -3845,7 +3859,7 @@
 .scrmgr-hl-m{background:var(--hl);color:var(--hlf);text-decoration:var(--hld);text-underline-offset:2px;border-radius:3px;padding:0 .1em}
 .scrmgr-hl-cap{font-size:10.5px;opacity:.6;margin-top:2px}
 .scrmgr-seg{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
-.scrmgr-seg .scrmgr-b{flex:1;min-width:0}
+.scrmgr-seg .scrmgr-b{flex:1 1 0;min-width:64px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;padding:6px 6px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
 .scrmgr-vm-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 10px;line-height:1.2}.scrmgr-vm-btn .fa-solid{margin:0}.scrmgr-vm-btn svg{width:14px;height:14px;flex:none}
 .scrmgr-qvw{margin-left:auto;display:flex;gap:4px;align-items:center}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-qic.on{background:color-mix(in srgb,var(--scrmgr-acc) 26%,transparent)}
@@ -4686,7 +4700,8 @@
   function hlResolve(cfg, dark) {
     const base = dark ? [18, 18, 21] : [246, 246, 248], ink = dark ? [232, 232, 236] : [34, 34, 34];
     let rgb = null, op = dark ? HLD.night.opacity : HLD.day.opacity;
-    if (cfg.mode === 'theme') { try { rgb = pickAccent(dark).map(Math.round); } catch {} }
+    if (cfg.mode === 'plugin') { try { rgb = pickAccent(dark).map(Math.round); } catch {} }
+    else if (cfg.mode === 'theme') { try { rgb = pickTavernAccent(dark).map(Math.round); } catch {} }
     else if (cfg.mode === 'custom') { const c = dark ? cfg.night : cfg.day; rgb = rgbOf(c.color); op = Number(c.opacity) || op; }
     if (!rgb || rgb.length < 3 || rgb.some(v => !Number.isFinite(v))) { const d = dark ? HLD.night : HLD.day; rgb = rgbOf(d.color); op = d.opacity; }
     op = Math.max(25, Math.min(100, op));
@@ -4721,7 +4736,7 @@
       ctrl.textContent = '';
       ctrl.append(swRow('开启搜索高亮', d.on, v => { d.on = v; drawCtrl(); paint(); }));
       if (!d.on) return;
-      ctrl.append(lbl('颜色来源'), seg([['default', '明黄（默认）'], ['theme', '跟随酒馆主题'], ['custom', '自定义']], d.mode, v => { d.mode = v; drawCtrl(); paint(); }));
+      ctrl.append(lbl('颜色来源'), seg([['default', '明黄'], ['plugin', '插件主题'], ['theme', '酒馆主题'], ['custom', '自定义']], d.mode, v => { d.mode = v; drawCtrl(); paint(); }));
       if (d.mode === 'custom') {
         const c = d[slot];
         const cin = h('input', { type: 'color', class: 'scrmgr-color', value: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#ffe066' });
