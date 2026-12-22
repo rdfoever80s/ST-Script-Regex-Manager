@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.21",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.21：针对安卓 Chrome 优化下拉框抽动与交互跟手度（原生 select/input 移出 isolation:isolate 与伪元素描边遮罩、列表增加 contain:layout style、收窄开关 transition 属性、折叠展开动画提速至 180ms）。"
+  "version": "3.5.22",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.22：恢复主面板、小面板与悬浮底栏的液态玻璃 SVG 折射效果，仅在弹窗/预览窗移除折射滤镜以保留下拉框流畅度与 v3.5.21 全部防抽动优化。"
 }
