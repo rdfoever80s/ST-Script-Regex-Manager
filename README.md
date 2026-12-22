@@ -68,6 +68,7 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.29**：修复「玻璃折射扭曲」总开关在正则主面板/小面板未同步切换的 Bug（为 `regex-manager.js` 的 `_themeSig` 签名补全 `liquidRefract`）；移除打开弹窗时切换掉 `backdrop-filter` 的 `:has(.mask)` 规则，保留底层折射视觉无缝连续（静止时由浏览器合成器自动缓存）。
 - **v3.5.28**：修复在「外观与材质」关闭「玻璃折射扭曲」总开关后，脚本页面已关闭但正则页面依然生效的问题（为 `getAppearanceSnapshot()` 与 `applySharedTheme()` 补全 `liquidRefract` 同步字段）。
 - **v3.5.27**：按需渲染液态玻璃折射：移除弹窗（`.box`）的 SVG 折射滤镜（保留纯磨砂模糊与液态高光边）；打开任意弹窗（`.mask`）时，自动暂停底层被遮挡主面板/悬浮底栏的折射滤镜（关闭弹窗即刻恢复）；外观预览窗支持实时响应「玻璃折射扭曲」开关。
 - **v3.5.26**：在完整保留 5/5 液态玻璃 SVG 折射与「玻璃折射扭曲」总开关基础上，为双端 5 处液态玻璃 `backdrop-filter` 加上 `!important` 守护，并隔离外部酒馆主题（如「仿QQ音乐毛玻璃」）的全局 `select { transition / background / box-shadow: !important }` 覆盖，消除主题冲突引起的下拉框抽动与变色。

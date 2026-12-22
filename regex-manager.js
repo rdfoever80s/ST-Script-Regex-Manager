@@ -2669,7 +2669,8 @@
     const dpBR = st && typeof st.diffusePanelBR === 'boolean' ? st.diffusePanelBR : (S.diffusePanelBR === true);
     const dbOp = Math.max(0, Math.min(100, Number(st?.diffuseBtnOpacity ?? S.diffuseBtnOpacity ?? 100)));
     const tabAcc = st && typeof st.tabAccent === 'boolean' ? st.tabAccent : (S.tabAccent !== false);
-    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, ctlVal, fTheme, fArc, qArc, swC, qSw, tabAcc, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, dpLayer, dpTL, dpBR, dbOp, st?.listFontSize || fontSize]);
+    const liqRef = st ? st.liquidRefract !== false : S.liquidRefract !== false;
+    const _themeSig = JSON.stringify([dark, accHex, knobHex, themeVal, matVal, liqRef, ctlVal, fTheme, fArc, qArc, swC, qSw, tabAcc, fOp, poster, bds, gOp, gBl, gEdge, gStyle, gRefl, dRefl, dpLayer, dpTL, dpBR, dbOp, st?.listFontSize || fontSize]);
     if (_themeSig === lastAppliedThemeSig) return;
     lastAppliedThemeSig = _themeSig;
     [el.root, el.quick].forEach(r => {
@@ -2678,7 +2679,7 @@
       r.dataset.mode = dark ? 'dark' : 'light';
       r.dataset.ctl = ctlVal;
       r.dataset.material = matVal;
-      r.dataset.liquidRefract = (st ? st.liquidRefract !== false : S.liquidRefract !== false) ? 'on' : 'off';
+      r.dataset.liquidRefract = liqRef ? 'on' : 'off';
       r.dataset.folderRowTheme = fTheme;
       const arcOn = r === el.quick ? (qArc === 'on' || (qArc === 'follow' && fArc)) : fArc;
       r.dataset.folderArc = arcOn ? 'on' : 'off';
@@ -3780,8 +3781,6 @@
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid] .rxmgr-win{background:radial-gradient(ellipse 95% 42% at 18% 0%,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 38%,transparent 72%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.12) 0%,rgba(255,150,210,.07) 42%,transparent 78%),var(--rxmgr-panel-bg);border-color:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);backdrop-filter:url(#rxmgr-liquid-refract) blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.42),inset 1.5px 0 0 rgba(255,255,255,.18),inset 0 -1.5px 0 rgba(120,210,255,.22),inset -1.5px 0 0 rgba(255,150,210,.16),inset 0 14px 26px -12px rgba(255,255,255,.16),inset 0 -18px 30px -14px rgba(0,0,0,.3),0 22px 60px rgba(0,0,0,.34)}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid][data-liquid-refract=off] .rxmgr-win{backdrop-filter:blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid][data-liquid-refract=off] .rxmgr-sb.is-float{backdrop-filter:blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important}
-:is(#rxmgr-root,#rxmgr-quick)[data-material=liquid]:has(.rxmgr-mask) .rxmgr-win{backdrop-filter:blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important}
-:is(#rxmgr-root,#rxmgr-quick)[data-material=liquid]:has(.rxmgr-mask) .rxmgr-sb.is-float{backdrop-filter:blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-liquid-refract=off] .rxmgr-pv.liquid .rxmgr-pv-win{backdrop-filter:blur(var(--pblur)) saturate(168%) brightness(1.06)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-liquid-refract=off] .rxmgr-qprev.rxmgr-pv[data-material=liquid] .rxmgr-qwin-pv{backdrop-filter:blur(var(--pblur)) saturate(168%) brightness(1.05)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid] .rxmgr-sb.is-float{overflow:hidden;background:color-mix(in srgb,var(--rxmgr-base) 22%,transparent);border:1px solid rgba(255,255,255,.12)!important;-webkit-backdrop-filter:blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);backdrop-filter:url(#rxmgr-liquid-refract) blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(120,210,255,.16),0 8px 24px rgba(0,0,0,.22)}

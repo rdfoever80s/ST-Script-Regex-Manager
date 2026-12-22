@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.28",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.28：修复「玻璃折射扭曲」总开关未同步到正则管理器的问题（补全外观快照 liquidRefract 字段）。"
+  "version": "3.5.29",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.29：修复「玻璃折射扭曲」开关在正则页面与小面板开/关不同步（补全 _themeSig 去重签名），并移除弹窗打开时强行摘除折射的 :has(.mask) 切换以保持画面无缝。"
 }
