@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.25",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.25：完整恢复全部 5 处液态玻璃 SVG 折射（与 v3.5.6 完全一致），「玻璃折射扭曲」开关统一控制全部 5 处。"
+  "version": "3.5.26",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.26：基于 v3.5.25（5/5 全折射 + 总开关），加固液态玻璃 backdrop-filter 与下拉框/输入框防外部主题（如仿QQ音乐毛玻璃）全局 !important 覆盖冲突。"
 }

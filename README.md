@@ -68,6 +68,7 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.26**：在完整保留 5/5 液态玻璃 SVG 折射与「玻璃折射扭曲」总开关基础上，为双端 5 处液态玻璃 `backdrop-filter` 加上 `!important` 守护，并隔离外部酒馆主题（如「仿QQ音乐毛玻璃」）的全局 `select { transition / background / box-shadow: !important }` 覆盖，消除主题冲突引起的下拉框抽动与变色。
 - **v3.5.25**：对比 `v3.5.6` 完整恢复双端剩余 3 处（弹窗 `.box`、外观预览窗 `.pv-win`、快捷预览窗 `.qwin-pv`）的液态玻璃 SVG 折射滤镜，现在 5/5 与 `v3.5.6` 完全一致；「玻璃折射扭曲」总开关改为统一控制全部 5 处。
 - **v3.5.24**：修复 `v3.5.13`/`v3.5.14` 改为 `adoptedStyleSheets` 后，安卓 Chrome 无法在构造样式表中解析 `backdrop-filter: url(#...-liquid-refract)` 导致**折射与模糊同时失效**的 Bug。改回单份 `<style>` 标签注入并保留 `MutationObserver` 即时防删守护（依然无双倍 CSS 开销、无后台轮询）。
 - **v3.5.23**：脚本与正则「外观与材质」面板在选「液态玻璃」时新增 **「玻璃折射扭曲」** 总开关（默认开启），支持随手切换开启折射观感或关闭换取极致流畅省电。
