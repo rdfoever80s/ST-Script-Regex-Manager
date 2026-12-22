@@ -839,11 +839,18 @@
     ]);
     mask.append(box); host().append(mask); if (opt.live) liveViews.add(opt.live); return { close, box };
   }
-  // 带 ✕ 清除按钮的搜索框
+  // 带居中清除按钮的搜索框
   function searchBox(ph, onChange, style = '') {
-    const inp = h('input', { class: 'scrmgr-in', placeholder: ph, style: 'padding:6px 30px 6px 8px', oninput: () => { x.style.display = inp.value ? '' : 'none'; onChange(inp.value); } });
-    const x = h('button', { class: 'scrmgr-x', style: 'display:none', onclick: () => { inp.value = ''; x.style.display = 'none'; onChange(''); } }, '✕');
-    return { box: h('div', { class: 'scrmgr-sbox', style }, [inp, x]), inp };
+    const xIcon = () => {
+      const NS = 'http://www.w3.org/2000/svg', s = D.createElementNS(NS, 'svg'), p = D.createElementNS(NS, 'path');
+      s.setAttribute('viewBox', '0 0 12 12'); s.setAttribute('width', '10'); s.setAttribute('height', '10');
+      s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('d', 'M2.5 2.5l7 7M9.5 2.5l-7 7'); s.append(p); return s;
+    };
+    const clear = (emit = true) => { inp.value = ''; x.style.display = 'none'; if (emit) onChange(''); };
+    const x = h('button', { type: 'button', class: 'scrmgr-x', title: '清空搜索', 'aria-label': '清空搜索', style: 'display:none', onclick: e => { e.preventDefault(); e.stopPropagation(); clear(true); inp.focus?.(); } }, xIcon());
+    const inp = h('input', { class: 'scrmgr-in', placeholder: ph, oninput: () => { x.style.display = inp.value ? 'inline-flex' : 'none'; onChange(inp.value); } });
+    return { box: h('div', { class: 'scrmgr-sbox', style }, [inp, x]), inp, x, clear };
   }
   const confirmBox = (body, ok = '确定', danger = false, title = '请确认') => new Promise(res => modal(title, [].concat(body), [{ text: '取消', fn: () => { res(false); } }, { text: ok, cls: danger ? 'dng' : 'pri', fn: () => { res(true); } }], { wide: true }));
   const radio = (name, checked, onchange) => h('input', { type: 'radio', class: 'scrmgr-rd', name, checked, onchange });
@@ -3635,16 +3642,22 @@
     ]);
     quickRowById.set(s.id, r); return r;
   }
+  function syncQuickSearchVis() {
+    if (!el.qsearchBox) return;
+    const showSearch = S.qsearch !== false;
+    el.qsearchBox.style.display = showSearch ? '' : 'none';
+    if (!showSearch && (qq2 || el.qsearchInput?.value)) {
+      qq2 = '';
+      if (el.qsearchClear) el.qsearchClear(false);
+      else if (el.qsearchInput) el.qsearchInput.value = '';
+    }
+  }
   function renderQuick() {
     if (!el.qlist) return;
     quickRowById.clear();
     const vc = S.vm.quick; moveLock = false; const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
     const st = el.qlist.scrollTop;
-    if (el.qsearchBox) {
-      const showSearch = S.qsearch !== false;
-      el.qsearchBox.style.display = showSearch ? '' : 'none';
-      if (!showSearch && qq2) { qq2 = ''; if (el.qsearchInput) el.qsearchInput.value = ''; }
-    }
+    syncQuickSearchVis();
     const k = qq2.trim().toLowerCase(), has = s => !k || (s.name || '').toLowerCase().includes(k);
     const jobs = []; el.qtabs.textContent = '';
     [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'scrmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
@@ -3681,7 +3694,7 @@
     if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
     try { window.__stmgr_rx?.close?.(); window.__stmgr_rx?.closeQuick?.(); window.__stmgr_coord?.setActivePane?.('script'); } catch {}
     if (el.root.classList.contains('on')) close();
-    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme();
+    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); syncQuickSearchVis();
     const cached = baseSig !== null && !loadFail && baseScope === S.scope && baseOwner === ownerKey(S.scope);
     if (!cached) { load(); renderQuick(); }
     else if (!_smQuickDomValid || !el.qlist || !el.qlist.childNodes.length) { renderQuick(); }
@@ -3798,8 +3811,11 @@
 .scrmgr-toast{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);background:#2a2a2e;color:#fff;padding:8px 14px;border-radius:20px;z-index:30;font-size:13px;max-width:90%;text-align:center}
 .scrmgr-sws{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.scrmgr-swc{width:28px;height:28px;border-radius:50%;border:2px solid var(--scrmgr-bd)}
 .scrmgr-ar2.dng{color:#e5645f;border-color:rgba(217,83,79,.6)}
-.scrmgr-sbox{position:relative}
-.scrmgr-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;border:0;background:rgba(128,128,128,.45);color:var(--scrmgr-fg);font-size:11px;padding:0;line-height:22px}
+.scrmgr-sbox{position:relative;min-width:0;display:flex;align-items:center}
+.scrmgr-sbox .scrmgr-in{width:100%;min-width:0;box-sizing:border-box;padding:6px 30px 6px 8px}
+.scrmgr-x{position:absolute!important;right:6px!important;top:50%!important;transform:translateY(-50%)!important;width:20px!important;height:20px!important;min-width:0!important;min-height:0!important;max-width:20px!important;max-height:20px!important;border-radius:50%!important;border:0!important;background:rgba(128,128,128,.48)!important;color:var(--scrmgr-fg)!important;padding:0!important;margin:0!important;display:inline-flex;align-items:center;justify-content:center;line-height:1!important;cursor:pointer;flex:none!important;box-sizing:border-box!important;overflow:hidden!important}
+.scrmgr-x svg{display:block;width:10px;height:10px;pointer-events:none;flex:none}
+.scrmgr-x:active{background:rgba(128,128,128,.72)!important}
 .scrmgr-chev{width:28px;height:30px;border:0;background:none;color:var(--scrmgr-fg);flex:none;font-size:15px;padding:0;display:grid;place-items:center}.scrmgr-chev-svg{width:20px;height:20px;display:block}
 .scrmgr-sbr{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .scrmgr-vlist{flex:1;min-height:120px;overflow:auto;border-top:1px solid var(--scrmgr-line);border-bottom:1px solid var(--scrmgr-line);margin:6px 0}
@@ -3898,7 +3914,7 @@
 .scrmgr-qhd{padding:4px 4px 3px 9px}.scrmgr-qhd b{font-size:12.5px;white-space:nowrap}.scrmgr-qhd .scrmgr-sync{font-size:9.5px;white-space:nowrap;overflow:hidden}
 #scrmgr-quick .scrmgr-qic{width:26px!important;height:26px!important;min-width:26px!important;min-height:0!important;padding:0!important;border-radius:7px}#scrmgr-quick .scrmgr-qic svg{width:14px;height:14px}
 .scrmgr-qwin .scrmgr-tabs{gap:4px;padding:0 6px 4px}#scrmgr-quick .scrmgr-tab{padding:2px 8px;font-size:11px;min-height:0;line-height:1.5}
-.scrmgr-qwin .scrmgr-sbox{margin:0 6px 4px}#scrmgr-quick .scrmgr-sbox .scrmgr-in{height:28px!important;min-height:0!important;padding:2px 28px 2px 7px!important;margin:0!important;font-size:12px!important}#scrmgr-quick .scrmgr-x{width:18px;height:18px;min-height:0;line-height:18px}
+.scrmgr-qwin .scrmgr-sbox{flex:none!important;min-height:28px!important;margin:0 6px 4px!important}#scrmgr-quick .scrmgr-sbox .scrmgr-in,.scrmgr-qwin-pv .scrmgr-sbox .scrmgr-in{height:28px!important;min-height:0!important;padding:2px 26px 2px 8px!important;margin:0!important;font-size:12px!important;box-sizing:border-box!important}#scrmgr-quick .scrmgr-x,.scrmgr-qwin-pv .scrmgr-x{right:5px!important;width:18px!important;height:18px!important;max-width:18px!important;max-height:18px!important}#scrmgr-quick .scrmgr-x svg{width:9px;height:9px}
 .scrmgr-qwin .scrmgr-row{gap:4px;padding:3px 6px 3px 4px}.scrmgr-qwin .scrmgr-row.sub{padding-left:18px}.scrmgr-qwin .scrmgr-row .scrmgr-hdl{width:16px}
 #scrmgr-quick .scrmgr-chev{width:20px;height:24px;min-width:20px;min-height:0;padding:0}
 #scrmgr-quick .scrmgr-chev-svg{width:18px;height:18px}
@@ -4906,7 +4922,7 @@
         h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '开关跟随文件夹颜色'), swSel]),
         swRow('显示删除按钮（垃圾桶）', S.qtrash !== false, v => { S.qtrash = v; save(); paint(); if (quickOn()) renderQuick(); }));
       list.append(lbl('顶部组件 · 可单独显示'),
-        swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; if (!v) { qq2 = ''; if (el.qsearchInput) el.qsearchInput.value = ''; } save(); paint(); if (quickOn()) renderQuick(); }),
+        swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; save(); syncQuickSearchVis(); paint(); if (quickOn()) renderQuick(); }),
         lbl('标签栏 · 可单独显示'),
         swRow('显示筛选按钮', S.qview.filter, v => { S.qview.filter = v; save(); paint(); }),
         swRow('显示排序方向按钮', S.qview.dir, v => { S.qview.dir = v; save(); paint(); }),
@@ -4914,7 +4930,7 @@
         h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-top:6px', onclick: () => dlgVm('quick') }, '快捷面板的列表视图 ›'));
     };
     draw(); paint();
-    modal('快捷面板配置', [pv, list], [{ text: '恢复默认', fn: () => { S.qbar = ['import', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.quickArc = 'follow'; S.quickSw = 'follow'; S.qtrash = true; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); applyTheme(); draw(); paint(); return false; } }, { text: '完成', cls: 'pri' }], { wide: true, onClose: () => { if (quickConfigPreviewRefresh === paint) quickConfigPreviewRefresh = null; if (quickOn()) renderQuick(); } });
+    modal('快捷面板配置', [pv, list], [{ text: '恢复默认', fn: () => { S.qbar = ['import', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.quickArc = 'follow'; S.quickSw = 'follow'; S.qtrash = true; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); syncQuickSearchVis(); applyTheme(); draw(); paint(); if (quickOn()) renderQuick(); return false; } }, { text: '完成', cls: 'pri' }], { wide: true, onClose: () => { if (quickConfigPreviewRefresh === paint) quickConfigPreviewRefresh = null; if (quickOn()) renderQuick(); } });
   }
 
   // ---------- 构建界面 ----------
@@ -5075,7 +5091,7 @@
   ]);
   el.root = h('dialog', { id: ROOT, popover: 'manual', onmousedown: e => { if (e.target === el.root) close(); }, oncancel: e => { e.preventDefault(); if (filePickerActive) { e.stopPropagation(); return; } close(); } }, [el.win]);
   const qsb = searchBox('搜索名称…', v => { qq2 = v; renderQuick(); });
-  el.qsearchBox = qsb.box; el.qsearchInput = qsb.inp;
+  el.qsearchBox = qsb.box; el.qsearchInput = qsb.inp; el.qsearchClear = qsb.clear;
   el.qsync = h('span', { class: 'scrmgr-sync' }, '');
   el.qtabs = h('div', { class: 'scrmgr-tabs' }); el.qlist = h('div', { class: 'scrmgr-list' });
   el.qwin = h('div', { class: 'scrmgr-win scrmgr-qwin' }, [
@@ -5089,6 +5105,7 @@
   ]);
   // 同主面板：非模态 dialog + manual Popover；外层铺满屏幕但不拦截点击
   el.quick = h('dialog', { id: QUICK, popover: 'manual', oncancel: e => { e.preventDefault(); if (filePickerActive) { e.stopPropagation(); return; } closeQuick(); } }, [el.qwin]);
+  syncQuickSearchVis();
   applyListFontSize(fontSize);
   el.list.addEventListener('click', onRowTap);
   el.list.addEventListener('click', e => {

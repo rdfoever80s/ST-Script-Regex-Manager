@@ -1485,9 +1485,16 @@
   const swRow = (text, on, fn) => h('label', { class: 'rxmgr-pk' }, [h('span', { style: 'flex:1' }, text), h('input', { type: 'checkbox', class: 'rxmgr-sw', checked: on, onchange: e => fn(e.target.checked) })]);
   const seg = (items, cur, onPick) => h('div', { class: 'rxmgr-seg' }, items.map(([v, t]) => h('button', { class: 'rxmgr-b' + (cur === v ? ' on' : ''), onclick: () => onPick(v) }, t)));
   function searchBox(ph, onChange, style = '') {
-    const inp = h('input', { class: 'rxmgr-in', placeholder: ph, style: 'padding:6px 30px 6px 8px', oninput: () => { x.style.display = inp.value ? '' : 'none'; onChange(inp.value); } });
-    const x = h('button', { class: 'rxmgr-x', style: 'display:none', onclick: () => { inp.value = ''; x.style.display = 'none'; onChange(''); } }, '✕');
-    return { box: h('div', { class: 'rxmgr-sbox', style }, [inp, x]), inp };
+    const xIcon = () => {
+      const NS = 'http://www.w3.org/2000/svg', s = D.createElementNS(NS, 'svg'), p = D.createElementNS(NS, 'path');
+      s.setAttribute('viewBox', '0 0 12 12'); s.setAttribute('width', '10'); s.setAttribute('height', '10');
+      s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('d', 'M2.5 2.5l7 7M9.5 2.5l-7 7'); s.append(p); return s;
+    };
+    const clear = (emit = true) => { inp.value = ''; x.style.display = 'none'; if (emit) onChange(''); };
+    const x = h('button', { type: 'button', class: 'rxmgr-x', title: '清空搜索', 'aria-label': '清空搜索', style: 'display:none', onclick: e => { e.preventDefault(); e.stopPropagation(); clear(true); inp.focus?.(); } }, xIcon());
+    const inp = h('input', { class: 'rxmgr-in', placeholder: ph, oninput: () => { x.style.display = inp.value ? 'inline-flex' : 'none'; onChange(inp.value); } });
+    return { box: h('div', { class: 'rxmgr-sbox', style }, [inp, x]), inp, x, clear };
   }
 
   // ---------- 分组（本地虚拟文件夹）图标与颜色 ----------
@@ -3200,6 +3207,16 @@
     queue();
   }
   const rxQueueFade = box => { if (box) P.requestAnimationFrame(() => rxUpdateFade(box)); };
+  function syncQuickSearchVis() {
+    if (!el.qsearchBox) return;
+    const showSearch = S.qsearch !== false;
+    el.qsearchBox.style.display = showSearch ? '' : 'none';
+    if (!showSearch && (qq2 || el.qsearchInput?.value)) {
+      qq2 = '';
+      if (el.qsearchClear) el.qsearchClear(false);
+      else if (el.qsearchInput) el.qsearchInput.value = '';
+    }
+  }
   function applyTopToolsVisibility() {
     const t = rxTopTools();
     const map = { beauty: el.beautyBtn, vm: el.vmBtn, dir: el.vmDir, cfg: el.vmCfg, tool: el.toolBtn };
@@ -3541,7 +3558,7 @@
         swRow('显示分组数量', S.qCount !== false, v => { S.qCount = v; save(); renderQuick(); paint(); }),
         swRow('显示删除按钮（垃圾桶）', !!S.qDel, v => { S.qDel = v; save(); renderQuick(); paint(); }),
         lbl('顶部组件 · 可单独显示'),
-        swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; save(); renderQuick(); paint(); }),
+        swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; save(); syncQuickSearchVis(); renderQuick(); paint(); }),
         lbl('标签栏 · 可单独显示'),
         swRow('显示仅美化筛选按钮', !!rxQView().filter, v => { S.qview = { ...rxQView(), filter: v }; save(); renderQuick(); paint(); }),
         swRow('显示状态筛选按钮（全部 / 已开启 / 已禁用）', !!rxQView().statusFilter, v => { S.qview = { ...rxQView(), statusFilter: v }; save(); renderQuick(); paint(); }),
@@ -3552,7 +3569,7 @@
     };
     draw(); paint();
     modal('快捷面板配置（正则）', [pv, list], [
-      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); draw(); paintQuickBar(); renderQuick(); paint(); return false; } },
+      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); syncQuickSearchVis(); draw(); paintQuickBar(); renderQuick(); paint(); return false; } },
       { text: '完成', cls: 'pri' },
     ], { wide: true, tall: true, bodyClass: 'rxmgr-tool-external-scroll' });
   }
@@ -3572,7 +3589,7 @@
       qvCfg.gear ? h('button', { class: 'rxmgr-qic' + (vmActive(vc) ? ' on' : ''), title: '筛选与视图', onclick: () => dlgVm('quick') }, svgI(GEAR)) : null,
     ].filter(Boolean);
     if (vwBtns.length) el.qtabs.append(h('span', { class: 'rxmgr-qvw' }, vwBtns));
-    if (el.qsearchBox) el.qsearchBox.style.display = S.qsearch === false ? 'none' : '';
+    syncQuickSearchVis();
     if (el.qft) { const kb = el.qft.querySelector('[data-k="beauty"]'); if (kb) kb.classList.toggle('on', isBeautyFilter(vc.filter)); }
     for (const n of vt) {
       if (n.type !== 'folder') { if (rowVisible(n, k, 'all')) jobs.push(() => qRow(n, false)); continue; }
@@ -3602,7 +3619,7 @@
     if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
     try { window.__stmgr_sm?.close?.(); window.__stmgr_sm?.closeQuick?.(); window.__stmgr_coord?.setActivePane?.('regex'); } catch {}
     if (el.root.classList.contains('on')) close();
-    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme();
+    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); syncQuickSearchVis();
     const _ow = ownerKey(S.scope);
     const _sameScope = loadedOnce && !loadFail && baseScope === S.scope && baseOwner === _ow;
     if (!_sameScope) {
@@ -3860,8 +3877,11 @@
 .rxmgr-toast{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);background:#2a2a2e;color:#fff;padding:8px 14px;border-radius:20px;z-index:30;font-size:13px;max-width:90%;text-align:center}
 .rxmgr-sws{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rxmgr-swc{width:28px;height:28px;border-radius:50%;border:2px solid var(--rxmgr-bd)}
 .rxmgr-ar2.dng{color:#e5645f;border-color:rgba(217,83,79,.6)}
-.rxmgr-sbox{position:relative}
-.rxmgr-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;border:0;background:rgba(128,128,128,.45);color:var(--rxmgr-fg);font-size:11px;padding:0;line-height:22px}
+.rxmgr-sbox{position:relative;min-width:0;display:flex;align-items:center}
+.rxmgr-sbox .rxmgr-in{width:100%;min-width:0;box-sizing:border-box;padding:6px 30px 6px 8px}
+.rxmgr-x{position:absolute!important;right:6px!important;top:50%!important;transform:translateY(-50%)!important;width:20px!important;height:20px!important;min-width:0!important;min-height:0!important;max-width:20px!important;max-height:20px!important;border-radius:50%!important;border:0!important;background:rgba(128,128,128,.48)!important;color:var(--rxmgr-fg)!important;padding:0!important;margin:0!important;display:inline-flex;align-items:center;justify-content:center;line-height:1!important;cursor:pointer;flex:none!important;box-sizing:border-box!important;overflow:hidden!important}
+.rxmgr-x svg{display:block;width:10px;height:10px;pointer-events:none;flex:none}
+.rxmgr-x:active{background:rgba(128,128,128,.72)!important}
 .rxmgr-chev{width:28px;height:30px;border:0;background:none;color:var(--rxmgr-fg);flex:none;font-size:15px;padding:0;display:grid;place-items:center}.rxmgr-chev-svg{width:20px;height:20px;display:block}
 .rxmgr-sbr{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .rxmgr-vlist{flex:1;min-height:120px;overflow:auto;border-top:1px solid var(--rxmgr-line);border-bottom:1px solid var(--rxmgr-line);margin:6px 0}
@@ -3965,7 +3985,7 @@
 .rxmgr-qhd{padding:4px 4px 3px 9px}.rxmgr-qhd b{font-size:12.5px;white-space:nowrap}.rxmgr-qhd .rxmgr-sync{font-size:9.5px;white-space:nowrap;overflow:hidden}
 #rxmgr-quick .rxmgr-qic{width:26px!important;height:26px!important;min-width:26px!important;min-height:0!important;padding:0!important;border-radius:7px}#rxmgr-quick .rxmgr-qic svg{width:14px;height:14px}
 .rxmgr-qwin .rxmgr-tabs{gap:4px;padding:0 6px 4px}#rxmgr-quick .rxmgr-tab{padding:2px 8px;font-size:11px;min-height:0;line-height:1.5}
-.rxmgr-qwin .rxmgr-sbox{margin:0 6px 4px}#rxmgr-quick .rxmgr-sbox .rxmgr-in{height:28px!important;min-height:0!important;padding:2px 28px 2px 7px!important;margin:0!important;font-size:12px!important}#rxmgr-quick .rxmgr-x{width:18px;height:18px;min-height:0;line-height:18px}
+.rxmgr-qwin .rxmgr-sbox{flex:none!important;min-height:28px!important;margin:0 6px 4px!important}#rxmgr-quick .rxmgr-sbox .rxmgr-in,.rxmgr-qwin-pv .rxmgr-sbox .rxmgr-in{height:28px!important;min-height:0!important;padding:2px 26px 2px 8px!important;margin:0!important;font-size:12px!important;box-sizing:border-box!important}#rxmgr-quick .rxmgr-x,.rxmgr-qwin-pv .rxmgr-x{right:5px!important;width:18px!important;height:18px!important;max-width:18px!important;max-height:18px!important}#rxmgr-quick .rxmgr-x svg{width:9px;height:9px}
 .rxmgr-qwin .rxmgr-row{gap:4px;padding:3px 6px 3px 4px}.rxmgr-qwin .rxmgr-row.sub{padding-left:18px}.rxmgr-qwin .rxmgr-row .rxmgr-hdl{width:16px}
 #rxmgr-quick .rxmgr-chev{width:20px;height:24px;min-width:20px;min-height:0;padding:0}
 #rxmgr-quick .rxmgr-chev-svg{width:18px;height:18px}
@@ -4402,7 +4422,7 @@
 
   let qsbTimer = 0;
   const qsb = searchBox('搜索名称…', v => { qq2 = v; clearTimeout(qsbTimer); qsbTimer = setTimeout(renderQuick, v ? 110 : 0); });
-  el.qsearchBox = qsb.box;
+  el.qsearchBox = qsb.box; el.qsearchInput = qsb.inp; el.qsearchClear = qsb.clear;
   el.qsync = h('span', { class: 'rxmgr-sync' }, '✓ 已同步');
   el.qSaveBtn = btn('总保存', () => saveAll(false), 'rxmgr-save-btn');
   el.qtabs = h('div', { class: 'rxmgr-tabs' });
@@ -4419,6 +4439,7 @@
   ]);
   el.quick = h('dialog', { id: QUICK, popover: 'manual', oncancel: e => { e.preventDefault(); if (filePickerActive) { e.stopPropagation(); return; } closeQuick(); } }, [el.qwin]);
 
+  syncQuickSearchVis();
   applyListFontSize(fontSize);
   el.stuck = h('button', { class: 'rxmgr-stuck', onclick: collapseStuck }); el.stuck.hidden = true; el.win.append(el.stuck);
   let stuckRaf = 0; el.list.addEventListener('scroll', () => { if (!stuckRaf) stuckRaf = P.requestAnimationFrame(() => { stuckRaf = 0; updStuck(); }); }, { passive: true });
