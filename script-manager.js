@@ -3652,15 +3652,26 @@
       else if (el.qsearchInput) el.qsearchInput.value = '';
     }
   }
+  function syncQuickTabs() {
+    if (!el.qtabs) return;
+    const vc = S.vm.quick;
+    el.qtabs.textContent = '';
+    [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'scrmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
+    const on = vmActive(vc), viewButtons = [];
+    if (S.qview.filter) viewButtons.push(h('button', { class: 'scrmgr-qic' + (vc.filter !== 'all' ? ' on' : ''), title: '显示：' + VM_FILTER.find(x => x[0] === vc.filter)[1], onclick: () => vmSet('quick', { filter: { all: 'on', on: 'off', off: 'all' }[vc.filter] }) }, h('i', { class: 'fa-solid ' + ({ all: 'fa-eye', on: 'fa-toggle-on', off: 'fa-toggle-off' })[vc.filter] })));
+    if (S.qview.dir) viewButtons.push(h('button', { class: 'scrmgr-qic' + (vc.dir === 'desc' ? ' on' : ''), title: vc.dir === 'desc' ? '倒序' : '正序', onclick: () => vmSet('quick', { dir: vc.dir === 'desc' ? 'asc' : 'desc' }) }, h('i', { class: 'fa-solid ' + (vc.dir === 'desc' ? 'fa-arrow-up-9-1' : 'fa-arrow-down-1-9') })));
+    if (S.qview.gear) viewButtons.push(h('button', { class: 'scrmgr-qic' + (on ? ' on' : ''), title: '列表视图', onclick: () => dlgVm('quick') }, svgI(GEAR)));
+    if (viewButtons.length) el.qtabs.append(h('span', { class: 'scrmgr-qvw' }, viewButtons));
+  }
   function renderQuick() {
     if (!el.qlist) return;
     quickRowById.clear();
     const vc = S.vm.quick; moveLock = false; const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
     const st = el.qlist.scrollTop;
     syncQuickSearchVis();
+    syncQuickTabs();
     const k = qq2.trim().toLowerCase(), has = s => !k || (s.name || '').toLowerCase().includes(k);
-    const jobs = []; el.qtabs.textContent = '';
-    [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'scrmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
+    const jobs = [];
     for (const n of vt) {
       if (n.type !== 'folder') { if (has(n)) jobs.push(() => qRow(n)); continue; }
       const fm = !k || (n.name || '').toLowerCase().includes(k), isOpen = k ? true : !!S.open[n.id];
@@ -3679,13 +3690,7 @@
       });
       if (isOpen) for (const script of n.scripts) if (fm || has(script)) jobs.push(() => qRow(script, true));
     }
-    {
-      const on = vmActive(vc), viewButtons = [];
-      if (S.qview.filter) viewButtons.push(h('button', { class: 'scrmgr-qic' + (vc.filter !== 'all' ? ' on' : ''), title: '显示：' + VM_FILTER.find(x => x[0] === vc.filter)[1], onclick: () => vmSet('quick', { filter: { all: 'on', on: 'off', off: 'all' }[vc.filter] }) }, h('i', { class: 'fa-solid ' + ({ all: 'fa-eye', on: 'fa-toggle-on', off: 'fa-toggle-off' })[vc.filter] })));
-      if (S.qview.dir) viewButtons.push(h('button', { class: 'scrmgr-qic' + (vc.dir === 'desc' ? ' on' : ''), title: vc.dir === 'desc' ? '倒序' : '正序', onclick: () => vmSet('quick', { dir: vc.dir === 'desc' ? 'asc' : 'desc' }) }, h('i', { class: 'fa-solid ' + (vc.dir === 'desc' ? 'fa-arrow-up-9-1' : 'fa-arrow-down-1-9') })));
-      if (S.qview.gear) viewButtons.push(h('button', { class: 'scrmgr-qic' + (on ? ' on' : ''), title: '列表视图', onclick: () => dlgVm('quick') }, svgI(GEAR)));
-      if (viewButtons.length) el.qtabs.append(h('span', { class: 'scrmgr-qvw' }, viewButtons));
-    }
+
     fillQBar(el.qft, S.qbar, true);
     if (!jobs.length) jobs.push(() => h('div', { class: 'scrmgr-empty' }, k ? '没有匹配的脚本' : '这里还没有脚本'));
     smPaintList(el.qlist, jobs, st, () => { _smQuickDomValid = true; syncFolderRefraction(el.qlist); }, () => syncFolderRefraction(el.qlist));
@@ -3694,7 +3699,7 @@
     if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
     try { window.__stmgr_rx?.close?.(); window.__stmgr_rx?.closeQuick?.(); window.__stmgr_coord?.setActivePane?.('script'); } catch {}
     if (el.root.classList.contains('on')) close();
-    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); syncQuickSearchVis();
+    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true);
     const cached = baseSig !== null && !loadFail && baseScope === S.scope && baseOwner === ownerKey(S.scope);
     if (!cached) { load(); renderQuick(); }
     else if (!_smQuickDomValid || !el.qlist || !el.qlist.childNodes.length) { renderQuick(); }
@@ -4910,27 +4915,27 @@
         Object.keys(QB).map(k => ({ key: k, label: QB[k][0], active: S.qbar.includes(k) })),
         () => S.qbarSortOn, v => { S.qbarSortOn = v; },
         () => S.qbarOrder, v => { S.qbarOrder = v; },
-        () => { paint(); if (quickOn()) renderQuick(); }
+        () => { if (el.qft) fillQBar(el.qft, S.qbar, true); paint(); }
       ));
       list.append(lbl('底部按钮'));
-      Object.keys(QB).forEach(k => list.append(swRow(QB[k][0], S.qbar.includes(k), v => { S.qbar = Object.keys(QB).filter(x => x === k ? v : S.qbar.includes(x)); save(); draw(); paint(); })));
+      Object.keys(QB).forEach(k => list.append(swRow(QB[k][0], S.qbar.includes(k), v => { S.qbar = Object.keys(QB).filter(x => x === k ? v : S.qbar.includes(x)); save(); if (el.qft) fillQBar(el.qft, S.qbar, true); draw(); paint(); })));
       const arcSel = h('select', { class: 'scrmgr-sel', style: 'width:auto', onchange: e => { S.quickArc = e.target.value; save(); applyTheme(); } }, [['follow', '跟随条目'], ['on', '开'], ['off', '关']].map(([v, t]) => h('option', { value: v }, t)));
       arcSel.value = S.quickArc || 'follow';
       const swSel = h('select', { class: 'scrmgr-sel', style: 'width:auto', onchange: e => { S.quickSw = e.target.value; save(); applyTheme(); } }, [['follow', '跟随条目'], ['on', '开'], ['off', '关']].map(([v, t]) => h('option', { value: v }, t)));
       swSel.value = S.quickSw || 'follow';
       list.append(lbl('条目'), h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '文件夹色弧'), arcSel]),
         h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '开关跟随文件夹颜色'), swSel]),
-        swRow('显示删除按钮（垃圾桶）', S.qtrash !== false, v => { S.qtrash = v; save(); paint(); if (quickOn()) renderQuick(); }));
+        swRow('显示删除按钮（垃圾桶）', S.qtrash !== false, v => { S.qtrash = v; save(); _smQuickDomValid = false; paint(); if (quickOn()) renderQuick(); }));
       list.append(lbl('顶部组件 · 可单独显示'),
-        swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; save(); syncQuickSearchVis(); paint(); if (quickOn()) renderQuick(); }),
+        swRow('显示搜索栏', S.qsearch !== false, v => { const hadQ = !!qq2; S.qsearch = v; save(); syncQuickSearchVis(); paint(); if (hadQ && !v && quickOn()) renderQuick(); }),
         lbl('标签栏 · 可单独显示'),
-        swRow('显示筛选按钮', S.qview.filter, v => { S.qview.filter = v; save(); paint(); }),
-        swRow('显示排序方向按钮', S.qview.dir, v => { S.qview.dir = v; save(); paint(); }),
-        swRow('显示列表视图按钮', S.qview.gear, v => { S.qview.gear = v; save(); paint(); }),
+        swRow('显示筛选按钮', S.qview.filter, v => { S.qview.filter = v; save(); syncQuickTabs(); paint(); }),
+        swRow('显示排序方向按钮', S.qview.dir, v => { S.qview.dir = v; save(); syncQuickTabs(); paint(); }),
+        swRow('显示列表视图按钮', S.qview.gear, v => { S.qview.gear = v; save(); syncQuickTabs(); paint(); }),
         h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-top:6px', onclick: () => dlgVm('quick') }, '快捷面板的列表视图 ›'));
     };
     draw(); paint();
-    modal('快捷面板配置', [pv, list], [{ text: '恢复默认', fn: () => { S.qbar = ['import', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.quickArc = 'follow'; S.quickSw = 'follow'; S.qtrash = true; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); syncQuickSearchVis(); applyTheme(); draw(); paint(); if (quickOn()) renderQuick(); return false; } }, { text: '完成', cls: 'pri' }], { wide: true, onClose: () => { if (quickConfigPreviewRefresh === paint) quickConfigPreviewRefresh = null; if (quickOn()) renderQuick(); } });
+    modal('快捷面板配置', [pv, list], [{ text: '恢复默认', fn: () => { S.qbar = ['import', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.quickArc = 'follow'; S.quickSw = 'follow'; S.qtrash = true; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); _smQuickDomValid = false; syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true); applyTheme(); draw(); paint(); if (quickOn()) renderQuick(); return false; } }, { text: '完成', cls: 'pri' }], { wide: true, onClose: () => { if (quickConfigPreviewRefresh === paint) quickConfigPreviewRefresh = null; syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true); if (quickOn() && !_smQuickDomValid) renderQuick(); } });
   }
 
   // ---------- 构建界面 ----------

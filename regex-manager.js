@@ -3555,31 +3555,28 @@
           save(); draw(); paintQuickBar(); paint();
         })),
         lbl('条目'),
-        swRow('显示分组数量', S.qCount !== false, v => { S.qCount = v; save(); renderQuick(); paint(); }),
-        swRow('显示删除按钮（垃圾桶）', !!S.qDel, v => { S.qDel = v; save(); renderQuick(); paint(); }),
+        swRow('显示分组数量', S.qCount !== false, v => { S.qCount = v; save(); quickDomValid = false; if (quickOn()) renderQuick(); paint(); }),
+        swRow('显示删除按钮（垃圾桶）', !!S.qDel, v => { S.qDel = v; save(); quickDomValid = false; if (quickOn()) renderQuick(); paint(); }),
         lbl('顶部组件 · 可单独显示'),
-        swRow('显示搜索栏', S.qsearch !== false, v => { S.qsearch = v; save(); syncQuickSearchVis(); renderQuick(); paint(); }),
+        swRow('显示搜索栏', S.qsearch !== false, v => { const hadQ = !!qq2; S.qsearch = v; save(); syncQuickSearchVis(); if (hadQ && !v && quickOn()) renderQuick(); paint(); }),
         lbl('标签栏 · 可单独显示'),
-        swRow('显示仅美化筛选按钮', !!rxQView().filter, v => { S.qview = { ...rxQView(), filter: v }; save(); renderQuick(); paint(); }),
-        swRow('显示状态筛选按钮（全部 / 已开启 / 已禁用）', !!rxQView().statusFilter, v => { S.qview = { ...rxQView(), statusFilter: v }; save(); renderQuick(); paint(); }),
-        swRow('显示排序方向按钮', !!rxQView().dir, v => { S.qview = { ...rxQView(), dir: v }; save(); renderQuick(); paint(); }),
-        swRow('显示列表视图按钮（齿轮）', !!rxQView().gear, v => { S.qview = { ...rxQView(), gear: v }; save(); renderQuick(); paint(); }),
+        swRow('显示仅美化筛选按钮', !!rxQView().filter, v => { S.qview = { ...rxQView(), filter: v }; save(); syncQuickTabs(); paint(); }),
+        swRow('显示状态筛选按钮（全部 / 已开启 / 已禁用）', !!rxQView().statusFilter, v => { S.qview = { ...rxQView(), statusFilter: v }; save(); syncQuickTabs(); paint(); }),
+        swRow('显示排序方向按钮', !!rxQView().dir, v => { S.qview = { ...rxQView(), dir: v }; save(); syncQuickTabs(); paint(); }),
+        swRow('显示列表视图按钮（齿轮）', !!rxQView().gear, v => { S.qview = { ...rxQView(), gear: v }; save(); syncQuickTabs(); paint(); }),
         h('button', { class: 'rxmgr-b', style: 'width:100%;min-height:40px;margin-top:6px', onclick: () => dlgVm('quick') }, '快捷面板的列表视图 ›'),
       );
     };
     draw(); paint();
     modal('快捷面板配置（正则）', [pv, list], [
-      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); syncQuickSearchVis(); draw(); paintQuickBar(); renderQuick(); paint(); return false; } },
+      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); quickDomValid = false; syncQuickSearchVis(); syncQuickTabs(); draw(); paintQuickBar(); if (quickOn()) renderQuick(); paint(); return false; } },
       { text: '完成', cls: 'pri' },
     ], { wide: true, tall: true, bodyClass: 'rxmgr-tool-external-scroll' });
   }
-  function renderQuick() {
-    if (!el.qlist || !quickOn()) return; // 快捷面板没打开时不重建（openQuick() 会自己渲染）
-    quickRowById.clear();
+  function syncQuickTabs() {
+    if (!el.qtabs) return;
     const vc = S.vm.quick;
-    const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
-    const st = el.qlist.scrollTop, k = qq2.trim().toLowerCase();
-    const jobs = []; el.qtabs.textContent = '';
+    el.qtabs.textContent = '';
     [['global', '全局'], ['preset', '预设'], ['character', '角色卡']].forEach(([v, t]) => el.qtabs.append(h('button', { class: 'rxmgr-tab' + (S.scope === v ? ' on' : ''), onclick: () => switchScope(v) }, t)));
     const qvCfg = rxQView();
     const vwBtns = [
@@ -3589,6 +3586,15 @@
       qvCfg.gear ? h('button', { class: 'rxmgr-qic' + (vmActive(vc) ? ' on' : ''), title: '筛选与视图', onclick: () => dlgVm('quick') }, svgI(GEAR)) : null,
     ].filter(Boolean);
     if (vwBtns.length) el.qtabs.append(h('span', { class: 'rxmgr-qvw' }, vwBtns));
+  }
+  function renderQuick() {
+    if (!el.qlist || !quickOn()) return; // 快捷面板没打开时不重建（openQuick() 会自己渲染）
+    quickRowById.clear();
+    const vc = S.vm.quick;
+    const vt = vmActive(vc) ? viewTreesFor(vc) : trees;
+    const st = el.qlist.scrollTop, k = qq2.trim().toLowerCase();
+    const jobs = [];
+    syncQuickTabs();
     syncQuickSearchVis();
     if (el.qft) { const kb = el.qft.querySelector('[data-k="beauty"]'); if (kb) kb.classList.toggle('on', isBeautyFilter(vc.filter)); }
     for (const n of vt) {
@@ -3611,7 +3617,6 @@
       quickDomValid = true;
       syncFolderRefraction(el.qlist);
       paintQuickBar();
-      applyTopToolsVisibility();
       syncDirtyUI();
     }, () => syncFolderRefraction(el.qlist));
   }
@@ -3619,7 +3624,7 @@
     if (window.__stmgr_coord && !window.__stmgr_coord.isEnabled()) return;
     try { window.__stmgr_sm?.close?.(); window.__stmgr_sm?.closeQuick?.(); window.__stmgr_coord?.setActivePane?.('regex'); } catch {}
     if (el.root.classList.contains('on')) close();
-    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); syncQuickSearchVis();
+    el.quick.classList.add('on'); liftRoot(el.quick); applyTheme(); syncQuickSearchVis(); syncQuickTabs(); paintQuickBar();
     const _ow = ownerKey(S.scope);
     const _sameScope = loadedOnce && !loadFail && baseScope === S.scope && baseOwner === _ow;
     if (!_sameScope) {
