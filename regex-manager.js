@@ -4315,23 +4315,12 @@
     svgDefs.innerHTML = '<defs><filter id="rxmgr-liquid-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.011 0.015" numOctaves="2" seed="7" result="noise"/><feGaussianBlur in="noise" stdDeviation="2.6" result="soft"/><feDisplacementMap in="SourceGraphic" in2="soft" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
     D.body.append(svgDefs);
   } catch {}
-  let sheet = null, styleEl = null;
-  try {
-    sheet = new P.CSSStyleSheet();
-    sheet.replaceSync(CSS);
-    D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet];
-  } catch {
-    sheet = null;
-    styleEl = h('style', { id: STY }, CSS);
-    D.head.append(styleEl);
-  }
+  const styleEl = h('style', { id: STY }, CSS);
+  D.head.append(styleEl);
+  // 单份 <style> 注入：确保 Chromium 中 backdrop-filter: url(#...-liquid-refract) 正常解析文档内 SVG 滤镜
   const keepStyle = () => {
     try {
-      if (sheet) {
-        if (!D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet];
-      } else if (styleEl && !styleEl.isConnected) {
-        D.head.append(styleEl);
-      }
+      if (!styleEl.isConnected) D.head.append(styleEl);
     } catch {}
   };
   const styleWatch = new P.MutationObserver(keepStyle); styleWatch.observe(D.head, { childList: true });
@@ -4457,7 +4446,7 @@
     } catch {}
     try { bDragCleanup && bDragCleanup(); bResize && P.removeEventListener('resize', bResize); } catch {}
     P.removeEventListener('resize', onQuickResize);
-    try { styleWatch.disconnect(); if (sheet) D.adoptedStyleSheets = D.adoptedStyleSheets.filter(x => x !== sheet); } catch {}
+    try { styleWatch.disconnect(); } catch {}
     activeFilePickerCleanup?.(); activeFilePickerCleanup = null; filePickerActive = false; activeFilePickerInput = null;
     [ROOT, STY, WAND, BALL, QUICK, LIQUID_SVG].forEach(i => D.getElementById(i)?.remove());
     ballEl = null;

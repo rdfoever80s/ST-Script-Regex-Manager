@@ -68,6 +68,7 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.24**：修复 `v3.5.13`/`v3.5.14` 改为 `adoptedStyleSheets` 后，安卓 Chrome 无法在构造样式表中解析 `backdrop-filter: url(#...-liquid-refract)` 导致**折射与模糊同时失效**的 Bug。改回单份 `<style>` 标签注入并保留 `MutationObserver` 即时防删守护（依然无双倍 CSS 开销、无后台轮询）。
 - **v3.5.23**：脚本与正则「外观与材质」面板在选「液态玻璃」时新增 **「玻璃折射扭曲」** 总开关（默认开启），支持随手切换开启折射观感或关闭换取极致流畅省电。
 - **v3.5.22**：恢复双端主面板/小面板（`.win`）与悬浮底栏（`.sb.is-float`）的液态玻璃 SVG 折射滤镜，保留原本的折射观感；弹窗（`.box`）与外观预览缩略窗（`.pv-win` / `.qwin-pv`）继续不叠折射滤镜，同时保留 `v3.5.21` 全部防抽动与性能优化。
 - **v3.5.21**：针对安卓 Chrome 集中优化下拉框抽动与开关/折叠跟手度：将原生 `<select>` 与 `<input>` 移出 `isolation: isolate` 及 `::before`/`::after` 描边遮罩层（改为轻量静态边框，保留全部玻璃主题视觉）；滚动列表增加 `contain: layout style` 隔离重排；收窄胶囊开关 `transition` 属性；文件夹与面板展开/收起动画提速至 `180ms`。

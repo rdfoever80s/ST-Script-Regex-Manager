@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.23",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.23：外观与材质面板（液态玻璃下）新增「玻璃折射扭曲」总开关（默认开启），可在颜值与性能间随时自由切换。"
+  "version": "3.5.24",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.24：紧急修复 adoptedStyleSheets 导致 Chromium 无法解析 url(#...-liquid-refract) 进而同时丢掉液态折射与模糊的 Bug，改回单份 <style> 注入 + MutationObserver 守护（无双倍开销、无定时轮询）。"
 }
