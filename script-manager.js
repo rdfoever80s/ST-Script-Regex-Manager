@@ -3150,7 +3150,7 @@
       lbl('按钮与条目扩散光透明度'), h('div', { class: 'scrmgr-fl-rg' }, [dbOpIn, dbOpOut]),
     ]);
     let liquidRefract = S.liquidRefract !== false;
-    const liquidRefractToggle = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: liquidRefract, onchange: e => { liquidRefract = e.target.checked; } });
+    const liquidRefractToggle = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: liquidRefract, onchange: e => { liquidRefract = e.target.checked; pv.dataset.liquidRefract = liquidRefract ? 'on' : 'off'; } });
     const liquidRefractRow = h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '玻璃折射扭曲（关更省电流畅）'), liquidRefractToggle]);
     const glass = h('div', { class: 'scrmgr-appearance' }, [liquidRefractRow, lbl('玻璃不透明度'), h('div', { class: 'scrmgr-fl-rg' }, [opacityIn, opacityOut]), lbl('面板模糊程度'), h('div', { class: 'scrmgr-fl-rg' }, [blurIn, blurOut]), folderThemeRow, folderRowOpacityRow, edgeRow, edgeStyleRow, edgeReflectRow, diffuseReflectRow, diffuseExtraRow]);
     const themeHint = h('div', { class: 'scrmgr-meta', style: 'margin-top:-5px;margin-bottom:3px;line-height:1.6' });
@@ -3219,6 +3219,7 @@
       ctlWrap.style.display = posterTheme ? 'none' : '';
       glass.style.display = mat === 'classic' ? 'none' : '';
       liquidRefractRow.style.display = mat === 'liquid' ? '' : 'none';
+      pv.dataset.liquidRefract = liquidRefract ? 'on' : 'off';
       const noBorder = !anyBorder(borders);
       edgeRow.style.display = noBorder || posterTheme || mat === 'classic' ? 'none' : '';
       folderThemeRow.style.display = posterTheme || mat === 'classic' ? 'none' : '';
@@ -3399,6 +3400,7 @@
       acc: hex(acc),
       knob: lumA(acc) > 0.6 ? '#26262b' : '#ffffff',
       material: S.material || 'frosted',
+      liquidRefract: S.liquidRefract !== false,
       ctl: S.ctl,
       folderRowTheme: ['normal', 'tint', 'solid'].includes(S.folderRowTheme) ? S.folderRowTheme : 'tint',
       folderArcVisible: S.folderArcVisible !== false,
@@ -3718,12 +3720,13 @@
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-win{background:radial-gradient(ellipse 95% 42% at 18% 0%,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 38%,transparent 72%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.12) 0%,rgba(255,150,210,.07) 42%,transparent 78%),var(--scrmgr-panel-bg);border-color:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.42),inset 1.5px 0 0 rgba(255,255,255,.18),inset 0 -1.5px 0 rgba(120,210,255,.22),inset -1.5px 0 0 rgba(255,150,210,.16),inset 0 14px 26px -12px rgba(255,255,255,.16),inset 0 -18px 30px -14px rgba(0,0,0,.3),0 22px 60px rgba(0,0,0,.34)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid][data-liquid-refract=off] .scrmgr-win{backdrop-filter:blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid][data-liquid-refract=off] .scrmgr-sb.is-float{backdrop-filter:blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important}
-:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid][data-liquid-refract=off] .scrmgr-box{backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06)!important}
-:is(#scrmgr-root,#scrmgr-quick)[data-liquid-refract=off] .scrmgr-pv.liquid .scrmgr-pv-win{backdrop-filter:blur(var(--pblur)) saturate(168%) brightness(1.06)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid]:has(.scrmgr-mask) .scrmgr-win{backdrop-filter:blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid]:has(.scrmgr-mask) .scrmgr-sb.is-float{backdrop-filter:blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-liquid-refract=off] .scrmgr-pv.liquid .scrmgr-pv-win,.scrmgr-pv[data-liquid-refract=off].liquid .scrmgr-pv-win{backdrop-filter:blur(var(--pblur)) saturate(168%) brightness(1.06)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-liquid-refract=off] .scrmgr-qprev.scrmgr-pv[data-material=liquid] .scrmgr-qwin-pv{backdrop-filter:blur(var(--pblur)) saturate(168%) brightness(1.05)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-sb.is-float{overflow:hidden;background:color-mix(in srgb,var(--scrmgr-base) 22%,transparent);border:1px solid rgba(255,255,255,.12)!important;-webkit-backdrop-filter:blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(120,210,255,.16),0 8px 24px rgba(0,0,0,.22)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=frosted] .scrmgr-box,:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:var(--scrmgr-panel-border);backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(132%);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(132%);box-shadow:0 12px 42px rgba(0,0,0,.28)}
-:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:radial-gradient(ellipse 90% 42% at 16% 0%,rgba(255,255,255,.2) 0%,rgba(255,255,255,.04) 40%,transparent 75%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.11) 0%,rgba(255,150,210,.06) 45%,transparent 80%),color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:rgba(255,255,255,.24);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1.5px 0 rgba(120,210,255,.2),inset -1px 0 0 rgba(255,150,210,.14),inset 0 10px 22px -12px rgba(255,255,255,.15),0 16px 48px rgba(0,0,0,.32)}
+:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:radial-gradient(ellipse 90% 42% at 16% 0%,rgba(255,255,255,.2) 0%,rgba(255,255,255,.04) 40%,transparent 75%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.11) 0%,rgba(255,150,210,.06) 45%,transparent 80%),color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:rgba(255,255,255,.24);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1.5px 0 rgba(120,210,255,.2),inset -1px 0 0 rgba(255,150,210,.14),inset 0 10px 22px -12px rgba(255,255,255,.15),0 16px 48px rgba(0,0,0,.32)}
 .scrmgr-appearance{display:flex;flex-direction:column;gap:6px}.scrmgr-appearance .scrmgr-lb{margin:7px 0 0}.scrmgr-appearance .scrmgr-fl-rg{display:flex;align-items:center;gap:10px}.scrmgr-appearance input[type=range]{flex:1;min-width:0;accent-color:var(--scrmgr-acc)}
 .scrmgr-index-status{display:flex;flex-direction:column;gap:9px}.scrmgr-index-line{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:7px;border-bottom:1px solid var(--scrmgr-line)}.scrmgr-index-value{font-size:12px;text-align:right;max-width:65%;word-break:break-all}
 .scrmgr-win{width:min(800px,100vw);height:min(94dvh,940px);display:flex;flex-direction:column;overflow:hidden;position:relative;border-radius:14px;font-size:14px}
