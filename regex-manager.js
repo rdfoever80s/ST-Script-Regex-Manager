@@ -3514,8 +3514,8 @@
         h('button', { type: 'button', class: 'rxmgr-tab' }, '角色卡'),
         viewBtns.length ? h('span', { class: 'rxmgr-qvw' }, viewBtns) : null,
       ]);
-      const searchPv = S.qsearch !== false ? h('div', { class: 'rxmgr-sbox', style: 'margin:0 6px 4px;' }, h('input', { class: 'rxmgr-in', placeholder: '搜索名称…', disabled: true })) : null;
-      const ft = h('div', { class: 'rxmgr-qft' + (S.qbarFill === false ? ' compact' : '') }, bar.map(k => h('button', { type: 'button', class: 'rxmgr-b' }, lblMap[k] || k)));
+      const searchPv = h('div', { class: 'rxmgr-sbox', style: 'margin:0 6px 4px;' + (S.qsearch !== false ? '' : 'display:none;') }, h('input', { class: 'rxmgr-in', placeholder: '搜索名称…', disabled: true }));
+      const ft = h('div', { class: 'rxmgr-qft' + (S.qbarFill === false ? ' compact' : ''), style: bar.length ? '' : 'display:none;' }, bar.map(k => h('button', { type: 'button', class: 'rxmgr-b' }, lblMap[k] || k)));
       const next = h('div', { class: 'rxmgr-win rxmgr-qwin rxmgr-qwin-pv stmgr-real-pv-win', style: 'pointer-events:none;' }, [
         h('div', { class: 'rxmgr-qhd' }, [
           h('b', {}, [h('i', { class: 'fa-solid fa-wand-magic-sparkles', style: 'margin-right:5px;opacity:.85' }), '正则快捷']),
@@ -3532,7 +3532,7 @@
           pvSampleRow('示例分组（玫红）', true, false, true, '#E83E8C', '#ffffff', '#159E92', !!S.qDel, S.qCount !== false ? '（5）' : ''),
           pvSampleRow('已启用的正则', true, true, false),
         ]),
-        bar.length ? ft : null,
+        ft,
       ]);
       if (!pv.firstElementChild) pv.append(next); else rxMorph(pv.firstElementChild, next);
       rxQueueFade(pv.querySelector('.rxmgr-qft'));
