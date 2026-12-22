@@ -2678,6 +2678,7 @@
       r.dataset.mode = dark ? 'dark' : 'light';
       r.dataset.ctl = ctlVal;
       r.dataset.material = matVal;
+      r.dataset.liquidRefract = S.liquidRefract !== false ? 'on' : 'off';
       r.dataset.folderRowTheme = fTheme;
       const arcOn = r === el.quick ? (qArc === 'on' || (qArc === 'follow' && fArc)) : fArc;
       r.dataset.folderArc = arcOn ? 'on' : 'off';
@@ -2725,6 +2726,9 @@
     const blIn = h('input', { type: 'range', min: 0, max: 24, step: 1, value: S.glassBlur, oninput: () => { blOut.textContent = blIn.value + 'px'; } });
     const posterCk = h('input', { type: 'checkbox', class: 'rxmgr-sw', checked: !!S.posterTheme });
     const bds = { ...S.borders };
+    const lrToggle = h('input', { type: 'checkbox', class: 'rxmgr-sw', checked: S.liquidRefract !== false });
+    const lrRow = h('label', { class: 'rxmgr-pk', style: mat.value === 'liquid' ? '' : 'display:none' }, [h('span', { style: 'flex:1' }, '玻璃折射扭曲（关更省电流畅）'), lrToggle]);
+    mat.addEventListener('change', () => { lrRow.style.display = mat.value === 'liquid' ? '' : 'none'; });
     const bdGrid = h('div', { class: 'rxmgr-bd-grid' }, [['panel', '面板'], ['folder', '分组'], ['row', '条目'], ['btn', '按钮']].map(([k, t]) => h('label', { class: 'rxmgr-bd-chip' }, [h('input', { type: 'checkbox', class: 'rxmgr-ck', checked: !!bds[k], onchange: e => { bds[k] = e.target.checked; } }), t])));
     const fontOut = h('output', { class: 'rxmgr-fl-out' }, fontSize + 'px');
     const fontIn = h('input', { type: 'range', min: 9, max: 22, step: 1, value: fontSize, oninput: () => { fontOut.textContent = fontIn.value + 'px'; applyListFontSize(fontIn.value); } });
@@ -2732,6 +2736,7 @@
     modal('外观与材质', h('div', { class: 'rxmgr-appearance' }, [
       lbl('主题来源'), theme,
       lbl('界面材质'), mat,
+      lrRow,
       lbl('玻璃不透明度'), h('div', { class: 'rxmgr-fl-rg' }, [opIn, opOut]),
       lbl('面板模糊程度'), h('div', { class: 'rxmgr-fl-rg' }, [blIn, blOut]),
       lbl('描边显示（自选）'), bdGrid,
@@ -2742,7 +2747,7 @@
     ]), [{ text: '取消', fn: () => applyListFontSize(fontSize) }, {
       text: '应用', cls: 'pri', closeFirst: true, fn: () => {
         Object.assign(S, {
-          theme: theme.value, material: mat.value, glassOpacity: Number(opIn.value), glassBlur: Number(blIn.value),
+          theme: theme.value, material: mat.value, liquidRefract: lrToggle.checked, glassOpacity: Number(opIn.value), glassBlur: Number(blIn.value),
           borders: { ...bds }, posterTheme: posterCk.checked, ctl: ctl.value, sbStyle: sbStyle.value, sbFloat: sbStyle.value !== 'dock',
         });
         fontSize = clampFontSize(fontIn.value); jset(K.font, fontSize);
@@ -3773,6 +3778,8 @@
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid]{background:transparent}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=frosted] .rxmgr-win{background:var(--rxmgr-panel-bg);border-color:var(--rxmgr-panel-border);backdrop-filter:blur(var(--rxmgr-glass-main-blur,4px)) saturate(118%);-webkit-backdrop-filter:blur(var(--rxmgr-glass-main-blur,4px)) saturate(118%);box-shadow:0 16px 52px rgba(0,0,0,.20)}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid] .rxmgr-win{background:radial-gradient(ellipse 95% 42% at 18% 0%,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 38%,transparent 72%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.12) 0%,rgba(255,150,210,.07) 42%,transparent 78%),var(--rxmgr-panel-bg);border-color:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);backdrop-filter:url(#rxmgr-liquid-refract) blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.42),inset 1.5px 0 0 rgba(255,255,255,.18),inset 0 -1.5px 0 rgba(120,210,255,.22),inset -1.5px 0 0 rgba(255,150,210,.16),inset 0 14px 26px -12px rgba(255,255,255,.16),inset 0 -18px 30px -14px rgba(0,0,0,.3),0 22px 60px rgba(0,0,0,.34)}
+:is(#rxmgr-root,#rxmgr-quick)[data-material=liquid][data-liquid-refract=off] .rxmgr-win{backdrop-filter:blur(var(--rxmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-material=liquid][data-liquid-refract=off] .rxmgr-sb.is-float{backdrop-filter:blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid] .rxmgr-sb.is-float{overflow:hidden;background:color-mix(in srgb,var(--rxmgr-base) 22%,transparent);border:1px solid rgba(255,255,255,.12)!important;-webkit-backdrop-filter:blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);backdrop-filter:url(#rxmgr-liquid-refract) blur(calc(var(--rxmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(120,210,255,.16),0 8px 24px rgba(0,0,0,.22)}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=frosted] .rxmgr-box,:is(#rxmgr-root,#rxmgr-quick)[data-material=liquid] .rxmgr-box{background:color-mix(in srgb,var(--rxmgr-base) var(--rxmgr-glass-opacity,82%),transparent);border-color:var(--rxmgr-panel-border);backdrop-filter:blur(var(--rxmgr-glass-blur,14px)) saturate(132%);-webkit-backdrop-filter:blur(var(--rxmgr-glass-blur,14px)) saturate(132%);box-shadow:0 12px 42px rgba(0,0,0,.28)}
 :is(#rxmgr-root,#rxmgr-quick)[data-material=liquid] .rxmgr-box{background:radial-gradient(ellipse 90% 42% at 16% 0%,rgba(255,255,255,.2) 0%,rgba(255,255,255,.04) 40%,transparent 75%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.11) 0%,rgba(255,150,210,.06) 45%,transparent 80%),color-mix(in srgb,var(--rxmgr-base) var(--rxmgr-glass-opacity,82%),transparent);border-color:rgba(255,255,255,.24);-webkit-backdrop-filter:blur(var(--rxmgr-glass-blur,14px)) saturate(165%) brightness(1.06);backdrop-filter:blur(var(--rxmgr-glass-blur,14px)) saturate(165%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1.5px 0 rgba(120,210,255,.2),inset -1px 0 0 rgba(255,150,210,.14),inset 0 10px 22px -12px rgba(255,255,255,.15),0 16px 48px rgba(0,0,0,.32)}

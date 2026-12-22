@@ -3149,16 +3149,20 @@
       h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '面板光 · 右下角'), dpBRCheck]),
       lbl('按钮与条目扩散光透明度'), h('div', { class: 'scrmgr-fl-rg' }, [dbOpIn, dbOpOut]),
     ]);
-    const glass = h('div', { class: 'scrmgr-appearance' }, [lbl('玻璃不透明度'), h('div', { class: 'scrmgr-fl-rg' }, [opacityIn, opacityOut]), lbl('面板模糊程度'), h('div', { class: 'scrmgr-fl-rg' }, [blurIn, blurOut]), folderThemeRow, folderRowOpacityRow, edgeRow, edgeStyleRow, edgeReflectRow, diffuseReflectRow, diffuseExtraRow]);
+    let liquidRefract = S.liquidRefract !== false;
+    const liquidRefractToggle = h('input', { type: 'checkbox', class: 'scrmgr-sw', checked: liquidRefract, onchange: e => { liquidRefract = e.target.checked; } });
+    const liquidRefractRow = h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '玻璃折射扭曲（关更省电流畅）'), liquidRefractToggle]);
+    const glass = h('div', { class: 'scrmgr-appearance' }, [liquidRefractRow, lbl('玻璃不透明度'), h('div', { class: 'scrmgr-fl-rg' }, [opacityIn, opacityOut]), lbl('面板模糊程度'), h('div', { class: 'scrmgr-fl-rg' }, [blurIn, blurOut]), folderThemeRow, folderRowOpacityRow, edgeRow, edgeStyleRow, edgeReflectRow, diffuseReflectRow, diffuseExtraRow]);
     const themeHint = h('div', { class: 'scrmgr-meta', style: 'margin-top:-5px;margin-bottom:3px;line-height:1.6' });
     const POSTER_DEFAULT = { theme: 'dark', material: 'frosted', glassOpacity: 74, glassBlur: 16, folderRowTheme: 'tint', folderArcVisible: false, glassEdge: true, glassEdgeStyle: 'full', ctl: 'capsule', sbFloat: true, sbStyle: 'wide' };
     let posterTheme = !!S.posterTheme, activePreset = S.activePreset || (posterTheme ? 'builtin_poster' : '');
-    const snapshotCfg = () => ({ posterTheme, borders: { ...borders }, theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, diffusePanelLayer, diffusePanelTL, diffusePanelBR, diffuseBtnOpacity, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value, sbFloat: posterTheme ? true : S.sbFloat, sbStyle: posterTheme ? 'wide' : S.sbStyle });
+    const snapshotCfg = () => ({ posterTheme, borders: { ...borders }, theme: theme.value, material: material.value, liquidRefract, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, diffusePanelLayer, diffusePanelTL, diffusePanelBR, diffuseBtnOpacity, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value, sbFloat: posterTheme ? true : S.sbFloat, sbStyle: posterTheme ? 'wide' : S.sbStyle });
     const applyCfgToDraft = (cfg, isPoster = false) => {
       posterTheme = isPoster || !!cfg.posterTheme;
       borders = normBorders(cfg.borders, cfg.borderMode, cfg.noBorder); syncBorderChecks();
       theme.value = cfg.theme || 'dark';
       material.value = cfg.material || 'frosted';
+      liquidRefract = cfg.liquidRefract !== false; liquidRefractToggle.checked = liquidRefract;
       opacity = Math.max(10, Math.min(96, Number(cfg.glassOpacity ?? 74)));
       blur = Math.max(0, Math.min(24, Number(cfg.glassBlur ?? 16)));
       opacityIn.value = opacity; opacityOut.textContent = opacity + '%';
@@ -3214,6 +3218,7 @@
       themeWrap.style.display = posterTheme ? 'none' : '';
       ctlWrap.style.display = posterTheme ? 'none' : '';
       glass.style.display = mat === 'classic' ? 'none' : '';
+      liquidRefractRow.style.display = mat === 'liquid' ? '' : 'none';
       const noBorder = !anyBorder(borders);
       edgeRow.style.display = noBorder || posterTheme || mat === 'classic' ? 'none' : '';
       folderThemeRow.style.display = posterTheme || mat === 'classic' ? 'none' : '';
@@ -3259,7 +3264,7 @@
     controls.addEventListener('input', queuePreview); controls.addEventListener('change', queuePreview);
     controls.prepend(h('div', { class: 'scrmgr-pvwrap' }, pv)); drawPresets(); preview();
     appearancePreviewRefresh = preview;
-    modal('外观与材质', controls, [{ text: '取消' }, { text: '应用', cls: 'pri', closeFirst: true, fn: () => { Object.assign(S, { posterTheme, borders: { ...borders }, activePreset, sbStyle: posterTheme ? 'wide' : S.sbStyle, sbFloat: posterTheme ? true : S.sbStyle !== 'dock', theme: theme.value, material: material.value, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, diffusePanelLayer, diffusePanelTL, diffusePanelBR, diffuseBtnOpacity, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value }); save(); applyTheme(); render(); updBar(); toast('外观设置已应用'); } }], { wide: true, onClose: () => { if (appearancePreviewRefresh === preview) appearancePreviewRefresh = null; } });
+    modal('外观与材质', controls, [{ text: '取消' }, { text: '应用', cls: 'pri', closeFirst: true, fn: () => { Object.assign(S, { posterTheme, borders: { ...borders }, activePreset, sbStyle: posterTheme ? 'wide' : S.sbStyle, sbFloat: posterTheme ? true : S.sbStyle !== 'dock', theme: theme.value, material: material.value, liquidRefract, glassOpacity: opacity, glassBlur: blur, glassEdge: edgeLight, glassEdgeStyle: edgeStyle.value, glassEdgeReflect: edgeReflect.value, diffuseReflect: diffuseReflect.value, diffusePanelLayer, diffusePanelTL, diffusePanelBR, diffuseBtnOpacity, folderRowTheme: folderTheme.value, folderArcVisible, folderRowOpacity, ctl: ctl.value }); save(); applyTheme(); render(); updBar(); toast('外观设置已应用'); } }], { wide: true, onClose: () => { if (appearancePreviewRefresh === preview) appearancePreviewRefresh = null; } });
   }
 
   if (S.sticky === undefined) S.sticky = true;
@@ -3342,7 +3347,7 @@
     const acc = pickAccent(dark);
     [el.root, el.quick].forEach(r => {
       if (!r) return;
-      r.dataset.theme = S.theme === 'device' ? (dark ? 'dark' : 'light') : S.theme; r.dataset.mode = dark ? 'dark' : 'light'; r.dataset.ctl = S.ctl; r.dataset.material = S.material || 'frosted';
+      r.dataset.theme = S.theme === 'device' ? (dark ? 'dark' : 'light') : S.theme; r.dataset.mode = dark ? 'dark' : 'light'; r.dataset.ctl = S.ctl; r.dataset.material = S.material || 'frosted'; r.dataset.liquidRefract = S.liquidRefract !== false ? 'on' : 'off';
       r.dataset.folderRowTheme = ['normal', 'tint', 'solid'].includes(S.folderRowTheme) ? S.folderRowTheme : 'tint';
       const arc = r === el.quick ? S.quickArc || 'follow' : 'follow';
       r.dataset.folderArc = arc === 'on' || (arc === 'follow' && S.folderArcVisible !== false) ? 'on' : 'off';
@@ -3711,6 +3716,8 @@
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid]{background:transparent}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=frosted] .scrmgr-win{background:var(--scrmgr-panel-bg);border-color:var(--scrmgr-panel-border);backdrop-filter:blur(var(--scrmgr-glass-main-blur,4px)) saturate(118%);-webkit-backdrop-filter:blur(var(--scrmgr-glass-main-blur,4px)) saturate(118%);box-shadow:0 16px 52px rgba(0,0,0,.20)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-win{background:radial-gradient(ellipse 95% 42% at 18% 0%,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 38%,transparent 72%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.12) 0%,rgba(255,150,210,.07) 42%,transparent 78%),var(--scrmgr-panel-bg);border-color:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.42),inset 1.5px 0 0 rgba(255,255,255,.18),inset 0 -1.5px 0 rgba(120,210,255,.22),inset -1.5px 0 0 rgba(255,150,210,.16),inset 0 14px 26px -12px rgba(255,255,255,.16),inset 0 -18px 30px -14px rgba(0,0,0,.3),0 22px 60px rgba(0,0,0,.34)}
+:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid][data-liquid-refract=off] .scrmgr-win{backdrop-filter:blur(var(--scrmgr-glass-main-blur,6px)) saturate(168%) brightness(1.06)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid][data-liquid-refract=off] .scrmgr-sb.is-float{backdrop-filter:blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-sb.is-float{overflow:hidden;background:color-mix(in srgb,var(--scrmgr-base) 22%,transparent);border:1px solid rgba(255,255,255,.12)!important;-webkit-backdrop-filter:blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);backdrop-filter:url(#scrmgr-liquid-refract) blur(calc(var(--scrmgr-glass-main-blur,6px) + 10px)) saturate(185%) brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(120,210,255,.16),0 8px 24px rgba(0,0,0,.22)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=frosted] .scrmgr-box,:is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:var(--scrmgr-panel-border);backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(132%);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(132%);box-shadow:0 12px 42px rgba(0,0,0,.28)}
 :is(#scrmgr-root,#scrmgr-quick)[data-material=liquid] .scrmgr-box{background:radial-gradient(ellipse 90% 42% at 16% 0%,rgba(255,255,255,.2) 0%,rgba(255,255,255,.04) 40%,transparent 75%),radial-gradient(ellipse 75% 36% at 88% 100%,rgba(120,210,255,.11) 0%,rgba(255,150,210,.06) 45%,transparent 80%),color-mix(in srgb,var(--scrmgr-base) var(--scrmgr-glass-opacity,82%),transparent);border-color:rgba(255,255,255,.24);-webkit-backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);backdrop-filter:blur(var(--scrmgr-glass-blur,14px)) saturate(165%) brightness(1.06);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1.5px 0 rgba(120,210,255,.2),inset -1px 0 0 rgba(255,150,210,.14),inset 0 10px 22px -12px rgba(255,255,255,.15),0 16px 48px rgba(0,0,0,.32)}
