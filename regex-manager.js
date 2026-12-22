@@ -3794,7 +3794,7 @@
       h('label', { class: 'rxmgr-pk' }, [radio('rxbase', c.baseMode === 'transparent', () => { setBall({ baseMode: 'transparent' }); refresh(); }), '透明 / 无底色']),
       h('label', { class: 'rxmgr-pk' }, [radio('rxbase', c.baseMode !== 'transparent', () => { setBall({ baseMode: 'color' }); refresh(); }), '有色圆形底图']),
       swRow('贴边自动收起一半', c.edgeHide !== false, v => { setBall({ edgeHide: v }); refresh(); }),
-      btn('重置悬浮球位置', () => { LS.removeItem(K.bpos); const b = D.getElementById(BALL); if (b) { Object.assign(b.style, { left: 'auto', top: 'auto', right: '4px', bottom: '124px' }); applyBallDock(b); } toast('位置已重置'); }),
+      btn('重置悬浮球位置', () => { try { LS.removeItem(K.bpos); } catch {} const b = D.getElementById(BALL); if (b) { Object.assign(b.style, { left: 'auto', top: 'auto', right: '4px', bottom: '124px' }); applyBallDock(b); } toast('位置已重置'); }),
     ]);
     modal('悬浮球设置', body, [{ text: '完成', cls: 'pri' }]);
     refresh();

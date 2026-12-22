@@ -23,6 +23,7 @@
   const INDEX_IDB_NAME = 'stmgr_index_db_v1', INDEX_IDB_STORE = 'index', INDEX_IDB_KEY = 'main';
   const jget = (k, d) => { try { const v = JSON.parse(LS.getItem(k)); return v ?? d; } catch { return d; } };
   const jset = (k, v) => { try { LS.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+  const jdel = k => { try { LS.removeItem(k); } catch {} };
   const uid = () => P.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
   let SELF = ''; try { SELF = getScriptId(); } catch {}
   try { P.__tm_cleanup && P.__tm_cleanup(); } catch {}
@@ -406,7 +407,7 @@
   }
   async function doFlush() {
     const type = baseScope, v = ver;
-    const stop = msg => { flushing = false; pending = false; LS.removeItem(K.re); undo = []; baseSig = null; toast(msg, true, 5000); load(); render(); [el.sync, el.qsync].forEach(e => e && (e.textContent = '未同步')); };
+    const stop = msg => { flushing = false; pending = false; jdel(K.re); undo = []; baseSig = null; toast(msg, true, 5000); load(); render(); [el.sync, el.qsync].forEach(e => e && (e.textContent = '未同步')); };
     if (loadFail || baseSig === null) return stop('读取未成功，已阻止写入');
     flushing = true; pending = false;
     try {
@@ -417,7 +418,7 @@
       if (baseScope === type) baseSig = treeSig(getScriptTrees({ type }));
     } catch (e) { return stop('同步失败：' + (e?.message || e)); }
     finally { flushing = false; }
-    LS.removeItem(K.re);
+    jdel(K.re);
     if (again || v !== ver) { again = false; schedule(200); return; }
     [el.sync, el.qsync].forEach(e => e && (e.textContent = '✓ 已同步'));
   }
@@ -1995,7 +1996,7 @@
         const path = String(indexDiskUrl).replace(/^\//, '');
         const res = await apiPost('/api/files/delete', { path });
         if (!res.ok && res.status !== 404) throw new Error(`删除索引文件失败（HTTP ${res.status}）`);
-        LS.removeItem(K.indexUrl); indexDiskUrl = '';
+        jdel(K.indexUrl); indexDiskUrl = '';
       }
       indexDiskStatus = '已清除当前范围索引';
       importNameIndexCache = null; return true;
@@ -4697,11 +4698,11 @@
       check('remember', '记住悬浮球拖动后的位置'),
       h('div', { class: 'scrmgr-fl-row', style: 'margin-top:8px' }, [
         btn('重置悬浮球位置', () => {
-          LS.removeItem(K.bpos); const b = D.getElementById(BALL);
+          jdel(K.bpos); const b = D.getElementById(BALL);
           if (b) { Object.assign(b.style, { left: 'auto', top: 'auto', right: '4px', bottom: '180px', transform: 'none' }); applyBallDock(b); }
           toast('悬浮球位置已重置');
         }),
-        btn('恢复默认外观', () => { BC = null; LS.removeItem(K.ball); setBallImage(''); ref.close(); dlgBall(); refresh(); toast('已恢复默认外观'); }),
+        btn('恢复默认外观', () => { BC = null; jdel(K.ball); setBallImage(''); ref.close(); dlgBall(); refresh(); toast('已恢复默认外观'); }),
       ]),
     ]);
     const ref = modal('悬浮球设置', body, [{ text: '完成', cls: 'pri' }]);
@@ -5194,6 +5195,6 @@
   // 真正重新执行脚本时，顶部旧实例清理逻辑会回收旧 DOM / 监听器。
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
-  if (Date.now() - jget(K.re, 0) < 20000) { LS.removeItem(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
+  if (Date.now() - jget(K.re, 0) < 20000) { jdel(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
   console.log('[脚本管理器] v2.66.19（整合版 v3.5.6）已加载');
 })();
