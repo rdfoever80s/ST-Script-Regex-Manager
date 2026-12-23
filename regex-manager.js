@@ -192,6 +192,10 @@
     vmSync: false,
     qsearch: true,
     qtrash: true,
+    qDel: true,
+    qarrows: false,
+    qedit: false,
+    qpinAll: false,
     qbarFill: true,
     quickArc: 'follow',
     quickSw: 'follow',
@@ -3031,11 +3035,23 @@
     try { hd.setPointerCapture(ev.pointerId); } catch {}
     hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
-  function qRow(s, sub) {
+  const qPinned = k => !!S.qpinAll || (k === 'del' ? !!S.qDel : k === 'arrows' ? !!S.qarrows : k === 'edit' ? !!S.qedit : false);
+  function qRowActs(id, first, last, editFn, delFn, lockMove = false) {
+    const btns = [];
+    if (qPinned('arrows') && !lockMove) {
+      btns.push(h('button', { type: 'button', class: 'rxmgr-ar2', title: '上移', disabled: first, onclick: e => { e.stopPropagation(); shift(id, -1); } }, h('i', { class: 'fa-solid fa-arrow-up' })));
+      btns.push(h('button', { type: 'button', class: 'rxmgr-ar2', title: '下移', disabled: last, onclick: e => { e.stopPropagation(); shift(id, 1); } }, h('i', { class: 'fa-solid fa-arrow-down' })));
+    }
+    if (qPinned('edit')) btns.push(h('button', { type: 'button', class: 'rxmgr-ar2', title: '编辑', onclick: e => { e.stopPropagation(); editFn(); } }, penI()));
+    if (qPinned('del')) btns.push(h('button', { type: 'button', class: 'rxmgr-ar2 dng', title: '删除', onclick: e => { e.stopPropagation(); delFn(); } }, trashI()));
+    return btns.length ? h('span', { class: 'rxmgr-qacts' }, btns) : null;
+  }
+  function qRow(s, sub, first = false, last = false, lockMove = false) {
     const km = KIND_META[regexKind(s)];
     const r = h('div', { class: 'rxmgr-row' + (sub ? ' sub' : '') + (s.enabled ? '' : ' off') + (dirtyInfo.dirtyIds.has(s.id) ? ' is-dirty' : ''), 'data-id': s.id }, [
       h('div', { class: 'rxmgr-nm' }, [h('div', { class: 'n', title: regexName(s) }, hlNodes(regexName(s), qq2))]),
-      h('span', { class: 'rxmgr-bd ' + km.cls, style: 'font-size:9.5px;padding:1px 4px;margin-right:2px' }, km.text),
+      qPinned('arrows') || qPinned('edit') || qPinned('del') ? null : h('span', { class: 'rxmgr-bd ' + km.cls, style: 'font-size:9.5px;padding:1px 4px;margin-right:2px' }, km.text),
+      qRowActs(s.id, first, last, () => dlgEdit(s.id), () => delIds([s.id]), lockMove),
       h('input', { type: 'checkbox', class: 'rxmgr-sw', checked: !!s.enabled, onchange: e => toggleRegexSwitch(s.id, e.target.checked) }),
     ]);
     quickRowById.set(s.id, r);
@@ -3176,6 +3192,7 @@
     ['save', '总保存'],
     ['undo', '撤销'],
     ['expand', '展开/收起全部'],
+    ['pinAll', '按键常驻'],
     ['folder', '新建分组'],
     ['new', '新建正则'],
     ['import', '导入'],
@@ -3270,6 +3287,10 @@
       } else if (k === 'expand') {
         const b = btn(expandLabel(), toggleAllFolders);
         b.dataset.k = 'expand';
+        el.qft.append(b);
+      } else if (k === 'pinAll') {
+        const b = btn('按键常驻', () => { S.qpinAll = !S.qpinAll; save(); quickDomValid = false; paintQuickBar(); if (quickOn()) renderQuick(); }, S.qpinAll ? 'on' : '');
+        b.dataset.k = 'pinAll';
         el.qft.append(b);
       } else if (k === 'folder') {
         const b = btn('新建分组', openAndRun(() => dlgFolder(null))); b.dataset.k = 'folder'; el.qft.append(b);
@@ -3382,15 +3403,22 @@
         : 'radial-gradient(circle at 20% 25%, rgba(232,62,140,.18), transparent 45%), radial-gradient(circle at 80% 75%, rgba(21,158,146,.18), transparent 45%), linear-gradient(135deg, #e8edf5, #f6f7fb)';
     }
   }
-  function pvSampleRow(name, on, sub, folder = false, own = '', upper = '#ffffff', lower = '#E83E8C', showDel = false, countTxt = '') {
+  function pvSampleRow(name, on, sub, folder = false, own = '', upper = '#ffffff', lower = '#E83E8C', showDel = false, countTxt = '', acts = null) {
     const style = folder && own ? `--rxmgr-row-accent:${own};--rxmgr-reflect-color:${upper};--rxmgr-folder-reflect-accent:${lower};--p-row-accent:${own};--p-upper-accent:${upper};--p-lower-accent:${lower}` : '';
     const sw = h('input', { type: 'checkbox', class: 'rxmgr-sw', checked: !!on });
     sw.tabIndex = -1;
+    const a = acts || { arrows: false, edit: false, del: !!showDel };
+    const actsBox = h('span', { class: 'rxmgr-qacts' }, [
+      h('button', { type: 'button', class: 'rxmgr-ar2', disabled: true, style: a.arrows ? '' : 'display:none' }, h('i', { class: 'fa-solid fa-arrow-up' })),
+      h('button', { type: 'button', class: 'rxmgr-ar2', disabled: true, style: a.arrows ? '' : 'display:none' }, h('i', { class: 'fa-solid fa-arrow-down' })),
+      h('button', { type: 'button', class: 'rxmgr-ar2', disabled: true, style: a.edit ? '' : 'display:none' }, penI()),
+      h('button', { type: 'button', class: 'rxmgr-ar2 dng', disabled: true, style: a.del ? '' : 'display:none' }, trashI()),
+    ]);
     return h('div', { class: 'rxmgr-row rxmgr-pv-row' + (folder ? ' fd' : '') + (sub ? ' sub' : '') + (on ? '' : ' off'), style }, [
       folder ? h('span', { class: 'rxmgr-chev' }, folderChevron(true)) : null,
       folder ? h('i', { class: 'fa-solid fa-folder rxmgr-pv-folder-icon' }) : null,
       h('div', { class: 'rxmgr-nm' }, h('div', { class: 'n' }, name + countTxt)),
-      folder && showDel ? h('span', { class: 'rxmgr-qic', style: 'color:#e74c3c;margin-right:2px' }, svgI('M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3')) : null,
+      actsBox,
       sw,
       folder ? h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }) : null,
     ]);
@@ -3515,7 +3543,7 @@
         viewBtns.length ? h('span', { class: 'rxmgr-qvw' }, viewBtns) : null,
       ]);
       const searchPv = h('div', { class: 'rxmgr-sbox', style: 'margin:0 6px 4px;' + (S.qsearch !== false ? '' : 'display:none;') }, h('input', { class: 'rxmgr-in', placeholder: '搜索名称…', disabled: true }));
-      const ft = h('div', { class: 'rxmgr-qft' + (S.qbarFill === false ? ' compact' : ''), style: bar.length ? '' : 'display:none;' }, bar.map(k => h('button', { type: 'button', class: 'rxmgr-b' }, lblMap[k] || k)));
+      const ft = h('div', { class: 'rxmgr-qft' + (S.qbarFill === false ? ' compact' : ''), style: bar.length ? '' : 'display:none;' }, bar.map(k => h('button', { type: 'button', class: 'rxmgr-b' + (k === 'pinAll' && S.qpinAll ? ' on' : '') }, lblMap[k] || k)));
       const next = h('div', { class: 'rxmgr-win rxmgr-qwin rxmgr-qwin-pv stmgr-real-pv-win', style: 'pointer-events:none;' }, [
         h('div', { class: 'rxmgr-qhd' }, [
           h('b', {}, [h('i', { class: 'fa-solid fa-wand-magic-sparkles', style: 'margin-right:5px;opacity:.85' }), '正则快捷']),
@@ -3526,11 +3554,11 @@
         tabs,
         searchPv,
         h('div', { class: 'rxmgr-list', style: 'padding:4px 8px;' }, [
-          pvSampleRow('默认分组', true, false, true, '', '#ffffff', '#E83E8C', !!S.qDel, S.qCount !== false ? '（12）' : ''),
-          pvSampleRow('已启用的正则', true, true, false),
-          pvSampleRow('已关闭的正则', false, true, false),
-          pvSampleRow('示例分组（玫红）', true, false, true, '#E83E8C', '#ffffff', '#159E92', !!S.qDel, S.qCount !== false ? '（5）' : ''),
-          pvSampleRow('已启用的正则', true, true, false),
+          pvSampleRow('默认分组', true, false, true, '', '#ffffff', '#E83E8C', false, S.qCount !== false ? '（12）' : '', { arrows: qPinned('arrows'), edit: qPinned('edit'), del: qPinned('del') }),
+          pvSampleRow('已启用的正则', true, true, false, '', '#ffffff', '#E83E8C', false, '', { arrows: qPinned('arrows'), edit: qPinned('edit'), del: qPinned('del') }),
+          pvSampleRow('已关闭的正则', false, true, false, '', '#ffffff', '#E83E8C', false, '', { arrows: qPinned('arrows'), edit: qPinned('edit'), del: qPinned('del') }),
+          pvSampleRow('示例分组（玫红）', true, false, true, '#E83E8C', '#ffffff', '#159E92', false, S.qCount !== false ? '（5）' : '', { arrows: qPinned('arrows'), edit: qPinned('edit'), del: qPinned('del') }),
+          pvSampleRow('已启用的正则', true, true, false, '', '#ffffff', '#E83E8C', false, '', { arrows: qPinned('arrows'), edit: qPinned('edit'), del: qPinned('del') }),
         ]),
         ft,
       ]);
@@ -3556,6 +3584,8 @@
         })),
         lbl('条目'),
         swRow('显示分组数量', S.qCount !== false, v => { S.qCount = v; save(); quickDomValid = false; if (quickOn()) renderQuick(); paint(); }),
+        swRow('显示上下移动按钮（↑↓）', !!S.qarrows, v => { S.qarrows = v; save(); quickDomValid = false; if (quickOn()) renderQuick(); paint(); }),
+        swRow('显示编辑按钮（小铅笔）', !!S.qedit, v => { S.qedit = v; save(); quickDomValid = false; if (quickOn()) renderQuick(); paint(); }),
         swRow('显示删除按钮（垃圾桶）', !!S.qDel, v => { S.qDel = v; save(); quickDomValid = false; if (quickOn()) renderQuick(); paint(); }),
         lbl('顶部组件 · 可单独显示'),
         swRow('显示搜索栏', S.qsearch !== false, v => { const hadQ = !!qq2; S.qsearch = v; save(); syncQuickSearchVis(); if (hadQ && !v && quickOn()) renderQuick(); paint(); }),
@@ -3569,7 +3599,7 @@
     };
     draw(); paint();
     modal('快捷面板配置（正则）', [pv, list], [
-      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); quickDomValid = false; syncQuickSearchVis(); syncQuickTabs(); draw(); paintQuickBar(); if (quickOn()) renderQuick(); paint(); return false; } },
+      { text: '恢复默认', fn: () => { S.qbar = ['beauty', 'save', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.qCount = true; S.qDel = true; S.qarrows = false; S.qedit = false; S.qpinAll = false; S.qsearch = true; S.qview = { filter: true, statusFilter: true, dir: true, gear: true }; save(); quickDomValid = false; syncQuickSearchVis(); syncQuickTabs(); draw(); paintQuickBar(); if (quickOn()) renderQuick(); paint(); return false; } },
       { text: '完成', cls: 'pri' },
     ], { wide: true, tall: true, bodyClass: 'rxmgr-tool-external-scroll' });
   }
@@ -3597,8 +3627,10 @@
     syncQuickTabs();
     syncQuickSearchVis();
     if (el.qft) { const kb = el.qft.querySelector('[data-k="beauty"]'); if (kb) kb.classList.toggle('on', isBeautyFilter(vc.filter)); }
-    for (const n of vt) {
-      if (n.type !== 'folder') { if (rowVisible(n, k, 'all')) jobs.push(() => qRow(n, false)); continue; }
+    const lockMove = !!k || vmActive(vc);
+    for (let ni = 0; ni < vt.length; ni++) {
+      const n = vt[ni], nFirst = ni === 0, nLast = ni === vt.length - 1;
+      if (n.type !== 'folder') { if (rowVisible(n, k, 'all')) jobs.push(() => qRow(n, false, nFirst, nLast, lockMove)); continue; }
       const fm = !k || (n.name || '').toLowerCase().includes(k), isOpen = k ? true : !!S.open[n.id];
       const kids = n.scripts.filter(s => fm || rowVisible(s, k, 'all'));
       if (!fm && !kids.length) continue;
@@ -3606,11 +3638,17 @@
       jobs.push(() => { const fr = h('div', { class: 'rxmgr-row fd', 'data-id': n.id, style: okColor(n.color) ? `--rxmgr-row-accent:${n.color}` : '' }, [
         h('button', { class: 'rxmgr-chev', onclick: tg }, folderChevron(isOpen)),
         h('div', { class: 'rxmgr-nm', onclick: tg }, h('div', { class: 'n' }, [fIcon(n), ' ', ...hlNodes(n.name || '', qq2), `（${n.scripts.length}）`])),
+        qRowActs(n.id, nFirst, nLast, () => dlgFolder(n.id), () => dlgDelFolder(n.id), lockMove),
         h('input', { type: 'checkbox', class: 'rxmgr-sw', title: '分组总开关（含非显示项时仅暂存）', checked: n.scripts.length ? n.scripts.some(x => !!x.enabled) : n.enabled !== false, onchange: e => toggleFolderSwitch(n.id, e.target.checked) }),
         h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }),
       ]);
       quickRowById.set(n.id, fr); return fr; });
-      if (isOpen) for (const s of kids) jobs.push(() => qRow(s, true));
+      if (isOpen) {
+        for (let si = 0; si < kids.length; si++) {
+          const s = kids[si];
+          jobs.push(() => qRow(s, true, si === 0, si === kids.length - 1, lockMove));
+        }
+      }
     }
     if (!jobs.length) jobs.push(() => h('div', { class: 'rxmgr-empty' }, vc.filter === 'beauty' ? '没有美化正则' : '没有匹配的正则'));
     paintList(el.qlist, jobs, st, () => {
@@ -3994,7 +4032,8 @@
 .rxmgr-qwin .rxmgr-row{gap:4px;padding:3px 6px 3px 4px}.rxmgr-qwin .rxmgr-row.sub{padding-left:18px}.rxmgr-qwin .rxmgr-row .rxmgr-hdl{width:16px}
 #rxmgr-quick .rxmgr-chev{width:20px;height:24px;min-width:20px;min-height:0;padding:0}
 #rxmgr-quick .rxmgr-chev-svg{width:18px;height:18px}
-#rxmgr-quick .rxmgr-ar2{width:22px!important;height:22px!important;min-width:22px!important;min-height:0!important;padding:0!important;border-radius:6px;font-size:10px}
+.rxmgr-qacts{display:inline-flex;align-items:center;gap:2px;flex:none}
+#rxmgr-quick .rxmgr-ar2,.rxmgr-qwin-pv .rxmgr-ar2{width:20px!important;height:20px!important;min-width:20px!important;min-height:0!important;padding:0!important;border-radius:6px;font-size:9.5px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 #rxmgr-quick[data-ctl=capsule] .rxmgr-qwin input.rxmgr-sw{width:34px!important;height:19px!important;min-width:34px!important;min-height:0!important;border-width:1px!important}
 #rxmgr-quick[data-ctl=capsule] .rxmgr-qwin input.rxmgr-sw::after{width:15px!important;height:15px!important}
 #rxmgr-quick[data-ctl=capsule] .rxmgr-qwin input.rxmgr-sw:checked::after{left:16px!important}

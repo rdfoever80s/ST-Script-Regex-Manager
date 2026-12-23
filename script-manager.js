@@ -82,6 +82,9 @@
   S.sbOrder = migrateExpandKey(Array.isArray(S.sbOrder) ? S.sbOrder : []);
   S.qbarOrder = migrateExpandKey(Array.isArray(S.qbarOrder) ? S.qbarOrder : []);
   if (S.qsearch === undefined) S.qsearch = true;
+  if (S.qarrows === undefined) S.qarrows = false;
+  if (S.qedit === undefined) S.qedit = false;
+  if (S.qpinAll === undefined) S.qpinAll = false;
   if (S.glassEdge === undefined) S.glassEdge = true;
   if (!['corner', 'full', 'diffuse'].includes(S.glassEdgeStyle)) S.glassEdgeStyle = 'corner';
   if (!Array.isArray(S.sbBar)) S.sbBar = ['import', 'selExpand', 'range'];
@@ -3633,12 +3636,22 @@
     hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
   const qSwitch = (checked, disabled, onchange) => h('input', { type: 'checkbox', class: 'scrmgr-sw', checked, disabled, onchange });
-  const qTrash = (fn, disabled) => S.qtrash === false ? null : h('button', { class: 'scrmgr-ar2 dng', title: '删除', disabled, onclick: fn }, trashI());
-  function qRow(s, sub) {
+  const qPinned = k => !!S.qpinAll || (k === 'del' ? S.qtrash !== false : k === 'arrows' ? !!S.qarrows : k === 'edit' ? !!S.qedit : false);
+  function qRowActs(id, first, last, editFn, delFn, disabled = false, lockMove = false) {
+    const btns = [];
+    if (qPinned('arrows') && !lockMove) {
+      btns.push(h('button', { type: 'button', class: 'scrmgr-ar2', title: '上移', disabled: disabled || first, onclick: e => { e.stopPropagation(); shift(id, -1); } }, h('i', { class: 'fa-solid fa-arrow-up' })));
+      btns.push(h('button', { type: 'button', class: 'scrmgr-ar2', title: '下移', disabled: disabled || last, onclick: e => { e.stopPropagation(); shift(id, 1); } }, h('i', { class: 'fa-solid fa-arrow-down' })));
+    }
+    if (qPinned('edit')) btns.push(h('button', { type: 'button', class: 'scrmgr-ar2', title: '编辑', disabled, onclick: e => { e.stopPropagation(); editFn(); } }, penI()));
+    if (qPinned('del')) btns.push(h('button', { type: 'button', class: 'scrmgr-ar2 dng', title: '删除', disabled, onclick: e => { e.stopPropagation(); delFn(); } }, trashI()));
+    return btns.length ? h('span', { class: 'scrmgr-qacts' }, btns) : null;
+  }
+  function qRow(s, sub, first = false, last = false, lockMove = false) {
     const me = s.id === SELF;
     const r = h('div', { class: 'scrmgr-row' + (sub ? ' sub' : '') + (s.enabled ? '' : ' off'), 'data-id': s.id }, [
       h('div', { class: 'scrmgr-nm' }, h('div', { class: 'n', title: s.name || '' }, hlNodes(s.name || '(未命名)', qq2))),
-      qTrash(() => delIds([s.id]), me),
+      qRowActs(s.id, first, last, () => dlgEdit(s.id), () => delIds([s.id]), me, lockMove),
       qSwitch(!!s.enabled, me, e => { const v = e.target.checked; commitLocalPatch([s.id], { enabled: v }, v ? '已启用' : '已禁用'); }),
     ]);
     quickRowById.set(s.id, r); return r;
@@ -3671,10 +3684,11 @@
     const st = el.qlist.scrollTop;
     syncQuickSearchVis();
     syncQuickTabs();
-    const k = qq2.trim().toLowerCase(), has = s => !k || (s.name || '').toLowerCase().includes(k);
+    const k = qq2.trim().toLowerCase(), has = s => !k || (s.name || '').toLowerCase().includes(k), lockMove = !!k || vmActive(vc);
     const jobs = [];
-    for (const n of vt) {
-      if (n.type !== 'folder') { if (has(n)) jobs.push(() => qRow(n)); continue; }
+    for (let ni = 0; ni < vt.length; ni++) {
+      const n = vt[ni], nFirst = ni === 0, nLast = ni === vt.length - 1;
+      if (n.type !== 'folder') { if (has(n)) jobs.push(() => qRow(n, false, nFirst, nLast, lockMove)); continue; }
       const fm = !k || (n.name || '').toLowerCase().includes(k), isOpen = k ? true : !!S.open[n.id];
       let hasMatch = fm; if (!fm) for (const script of n.scripts) if (has(script)) { hasMatch = true; break; }
       if (!hasMatch) continue;
@@ -3683,13 +3697,19 @@
         const folderRow = h('div', { class: 'scrmgr-row fd' + (n.enabled === false ? ' off' : ''), 'data-id': n.id, style: okColor(n.color) ? `--scrmgr-row-accent:${n.color}` : '' }, [
           h('button', { class: 'scrmgr-chev', onclick: tg, 'aria-label': isOpen ? '收起文件夹' : '展开文件夹' }, folderChevron(isOpen)),
           h('div', { class: 'scrmgr-nm', onclick: tg }, h('div', { class: 'n' }, [fIcon(n), ' ', ...hlNodes(n.name || '', qq2), `（${n.scripts.length}）`])),
-          qTrash(() => dlgDelFolder(n.id)),
+          qRowActs(n.id, nFirst, nLast, () => dlgFolder(n.id), () => dlgDelFolder(n.id), false, lockMove),
           qSwitch(n.enabled !== false, false, e => { const v = e.target.checked; commitLocalPatch([n.id], { enabled: v }, '已切换'); }),
           h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }),
         ]);
         quickRowById.set(n.id, folderRow); return folderRow;
       });
-      if (isOpen) for (const script of n.scripts) if (fm || has(script)) jobs.push(() => qRow(script, true));
+      if (isOpen) {
+        const kids = n.scripts;
+        for (let si = 0; si < kids.length; si++) {
+          const script = kids[si];
+          if (fm || has(script)) jobs.push(() => qRow(script, true, si === 0, si === kids.length - 1, lockMove));
+        }
+      }
     }
 
     fillQBar(el.qft, S.qbar, true);
@@ -3924,7 +3944,8 @@
 .scrmgr-qwin .scrmgr-row{gap:4px;padding:3px 6px 3px 4px}.scrmgr-qwin .scrmgr-row.sub{padding-left:18px}.scrmgr-qwin .scrmgr-row .scrmgr-hdl{width:16px}
 #scrmgr-quick .scrmgr-chev{width:20px;height:24px;min-width:20px;min-height:0;padding:0}
 #scrmgr-quick .scrmgr-chev-svg{width:18px;height:18px}
-#scrmgr-quick .scrmgr-ar2{width:22px!important;height:22px!important;min-width:22px!important;min-height:0!important;padding:0!important;border-radius:6px;font-size:10px}
+.scrmgr-qacts{display:inline-flex;align-items:center;gap:2px;flex:none}
+#scrmgr-quick .scrmgr-ar2,.scrmgr-qwin-pv .scrmgr-ar2{width:20px!important;height:20px!important;min-width:20px!important;min-height:0!important;padding:0!important;border-radius:6px;font-size:9.5px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 #scrmgr-quick[data-ctl=capsule] .scrmgr-qwin input.scrmgr-sw{width:34px!important;height:19px!important;min-width:34px!important;min-height:0!important;border-width:1px!important}
 #scrmgr-quick[data-ctl=capsule] .scrmgr-qwin input.scrmgr-sw::after{width:15px!important;height:15px!important}
 #scrmgr-quick[data-ctl=capsule] .scrmgr-qwin input.scrmgr-sw:checked::after{left:16px!important}
@@ -4833,6 +4854,7 @@
   const QB = {
     import: ['导入', () => pickFiles(), 'pri'], undo: ['撤销', () => doUndo()],
     expand: ['展开 / 收起全部', () => toggleAllFolders()],
+    pinAll: ['按键常驻', () => { S.qpinAll = !S.qpinAll; save(); _smQuickDomValid = false; if (el.qft) fillQBar(el.qft, S.qbar, true); if (quickOn()) renderQuick(); if (quickConfigPreviewRefresh) quickConfigPreviewRefresh(); }],
     folder: ['新建文件夹', () => dlgFolder(null)], dup: ['重复检测', () => dlgDup()],
     config: ['配置', () => dlgQuickCfg()],
     order: ['导入先后', () => dlgView('导入先后（只读）', 'importD')], sortv: ['排序查看', () => dlgView('排序查看（只读）', 'native')], export: ['导出全部', () => exportAll()],
@@ -4845,8 +4867,8 @@
     watchFade(box);
     reconcileKeyedBar(
       box, ks,
-      k => { const b = h('button', { class: 'scrmgr-b ' + (QB[k][2] || ''), onclick: live ? () => QB[k][1]() : null }, k === 'expand' && live ? expandLabel() : QB[k][0]); b.dataset.k = k; return b; },
-      (n, k) => { if (k === 'expand' && live) { const label = expandLabel(); if (n.textContent !== label) n.textContent = label; } }
+      k => { const b = h('button', { class: 'scrmgr-b ' + (QB[k][2] || '') + (k === 'pinAll' && S.qpinAll ? ' on' : ''), onclick: live ? () => QB[k][1]() : null }, k === 'expand' && live ? expandLabel() : QB[k][0]); b.dataset.k = k; return b; },
+      (n, k) => { if (k === 'expand' && live) { const label = expandLabel(); if (n.textContent !== label) n.textContent = label; } if (k === 'pinAll') n.classList.toggle('on', !!S.qpinAll); }
     );
   }
   function skinPreview(pv, draft, arcMode, swMode = 'follow') {
@@ -4900,7 +4922,13 @@
         if (S.qview.gear) previewButtons.push(h('button', { class: 'scrmgr-qic' }, svgI(GEAR)));
         if (previewButtons.length) tabs.append(h('span', { class: 'scrmgr-qvw' }, previewButtons));
       }
-      const row = (name, on, sub, folder = false, own = '#E83E8C', upper = '#ffffff', lower = '#159E92') => h('div', { class: 'scrmgr-row scrmgr-pv-row' + (folder ? ' fd' : '') + (sub ? ' sub' : '') + (on ? '' : ' off'), style: folder ? `--scrmgr-row-accent:${own};--scrmgr-reflect-color:${upper};--scrmgr-folder-reflect-accent:${lower};--p-row-accent:${own};--p-upper-accent:${upper};--p-lower-accent:${lower}` : '' }, [folder ? h('span', { class: 'scrmgr-chev' }, folderChevron(true)) : null, folder ? h('i', { class: 'fa-solid fa-folder scrmgr-pv-folder-icon' }) : null, h('div', { class: 'scrmgr-nm' }, h('div', { class: 'n' }, name)), qTrash(null, true), qSwitch(on, true), folder ? h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }) : null]);
+      const pvActs = () => h('span', { class: 'scrmgr-qacts' }, [
+        h('button', { type: 'button', class: 'scrmgr-ar2', disabled: true, style: qPinned('arrows') ? '' : 'display:none' }, h('i', { class: 'fa-solid fa-arrow-up' })),
+        h('button', { type: 'button', class: 'scrmgr-ar2', disabled: true, style: qPinned('arrows') ? '' : 'display:none' }, h('i', { class: 'fa-solid fa-arrow-down' })),
+        h('button', { type: 'button', class: 'scrmgr-ar2', disabled: true, style: qPinned('edit') ? '' : 'display:none' }, penI()),
+        h('button', { type: 'button', class: 'scrmgr-ar2 dng', disabled: true, style: qPinned('del') ? '' : 'display:none' }, trashI()),
+      ]);
+      const row = (name, on, sub, folder = false, own = '#E83E8C', upper = '#ffffff', lower = '#159E92') => h('div', { class: 'scrmgr-row scrmgr-pv-row' + (folder ? ' fd' : '') + (sub ? ' sub' : '') + (on ? '' : ' off'), style: folder ? `--scrmgr-row-accent:${own};--scrmgr-reflect-color:${upper};--scrmgr-folder-reflect-accent:${lower};--p-row-accent:${own};--p-upper-accent:${upper};--p-lower-accent:${lower}` : '' }, [folder ? h('span', { class: 'scrmgr-chev' }, folderChevron(true)) : null, folder ? h('i', { class: 'fa-solid fa-folder scrmgr-pv-folder-icon' }) : null, h('div', { class: 'scrmgr-nm' }, h('div', { class: 'n' }, name)), pvActs(), qSwitch(on, true), folder ? h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' }) : null]);
         const searchPreview = h('div', { class: 'scrmgr-sbox', style: S.qsearch !== false ? '' : 'display:none' }, h('input', { class: 'scrmgr-in', placeholder: '搜索名称…', disabled: true }));
       const next = (h('div', { class: 'scrmgr-win scrmgr-qwin scrmgr-qwin-pv' }, [
         h('div', { class: 'scrmgr-qhd' }, [h('b', {}, [h('i', { class: 'fa-solid fa-bolt', style: 'margin-right:6px;opacity:.8' }), '快捷开关']), h('span', { class: 'scrmgr-sync', style: 'flex:1' }, '✓ 已同步'), h('span', { class: 'scrmgr-qic' }, svgI('M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6')), h('span', { class: 'scrmgr-qic' }, svgI('M6 6l12 12M18 6L6 18'))]),
@@ -4926,6 +4954,8 @@
       swSel.value = S.quickSw || 'follow';
       list.append(lbl('条目'), h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '文件夹色弧'), arcSel]),
         h('label', { class: 'scrmgr-pk' }, [h('span', { style: 'flex:1' }, '开关跟随文件夹颜色'), swSel]),
+        swRow('显示上下移动按钮（↑↓）', !!S.qarrows, v => { S.qarrows = v; save(); _smQuickDomValid = false; paint(); if (quickOn()) renderQuick(); }),
+        swRow('显示编辑按钮（小铅笔）', !!S.qedit, v => { S.qedit = v; save(); _smQuickDomValid = false; paint(); if (quickOn()) renderQuick(); }),
         swRow('显示删除按钮（垃圾桶）', S.qtrash !== false, v => { S.qtrash = v; save(); _smQuickDomValid = false; paint(); if (quickOn()) renderQuick(); }));
       list.append(lbl('顶部组件 · 可单独显示'),
         swRow('显示搜索栏', S.qsearch !== false, v => { const hadQ = !!qq2; S.qsearch = v; save(); syncQuickSearchVis(); paint(); if (hadQ && !v && quickOn()) renderQuick(); }),
@@ -4936,7 +4966,7 @@
         h('button', { class: 'scrmgr-b', style: 'width:100%;min-height:40px;margin-top:6px', onclick: () => dlgVm('quick') }, '快捷面板的列表视图 ›'));
     };
     draw(); paint();
-    modal('快捷面板配置', [pv, list], [{ text: '恢复默认', fn: () => { S.qbar = ['import', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.quickArc = 'follow'; S.quickSw = 'follow'; S.qtrash = true; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); _smQuickDomValid = false; syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true); applyTheme(); draw(); paint(); if (quickOn()) renderQuick(); return false; } }, { text: '完成', cls: 'pri' }], { wide: true, onClose: () => { if (quickConfigPreviewRefresh === paint) quickConfigPreviewRefresh = null; syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true); if (quickOn() && !_smQuickDomValid) renderQuick(); } });
+    modal('快捷面板配置', [pv, list], [{ text: '恢复默认', fn: () => { S.qbar = ['import', 'undo']; S.qbarSortOn = false; S.qbarOrder = []; S.qbarFill = true; S.quickArc = 'follow'; S.quickSw = 'follow'; S.qtrash = true; S.qarrows = false; S.qedit = false; S.qpinAll = false; S.qsearch = true; S.qview = { filter: true, dir: true, gear: true }; save(); _smQuickDomValid = false; syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true); applyTheme(); draw(); paint(); if (quickOn()) renderQuick(); return false; } }, { text: '完成', cls: 'pri' }], { wide: true, onClose: () => { if (quickConfigPreviewRefresh === paint) quickConfigPreviewRefresh = null; syncQuickSearchVis(); syncQuickTabs(); if (el.qft) fillQBar(el.qft, S.qbar, true); if (quickOn() && !_smQuickDomValid) renderQuick(); } });
   }
 
   // ---------- 构建界面 ----------

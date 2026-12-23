@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.35",
-  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.35：为 localStorage.removeItem 全部补齐异常防护（jdel），防止外部脚本劫持 Storage.prototype 抛 TypeError 时打断 doFlush 导致状态卡在待同步/未同步。"
+  "version": "3.5.37",
+  "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.37：统一脚本与正则两个快捷小面板的条目按钮默认值为仅开启垃圾桶删除（上下移动与小铅笔默认关闭）。"
 }
