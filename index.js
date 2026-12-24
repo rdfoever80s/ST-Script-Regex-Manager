@@ -340,5 +340,5 @@ import './regex-manager.js';
       _mountTimer = 0;
     }
   }, 2000);
-  console.log('[脚本&正则管理器] v3.5.6 已加载');
+  console.log('[脚本&正则管理器] v3.5.38 已加载');
 })();

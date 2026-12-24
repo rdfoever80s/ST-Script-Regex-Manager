@@ -191,7 +191,6 @@
     activePreset: '',
     vmSync: false,
     qsearch: true,
-    qtrash: true,
     qDel: true,
     qarrows: false,
     qedit: false,
