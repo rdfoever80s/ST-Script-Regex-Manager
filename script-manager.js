@@ -2327,18 +2327,38 @@
         const picked = new Set(state.targetIds);
         for (const [tid, ck] of targetChecks) ck.checked = state.action === 'replace' && picked.has(tid);
       };
+      const syncModeUI = () => {
+        if (!modeOneInput || !modeAllInput) return;
+        if (state.action !== 'replace') {
+          modeOneInput.checked = false;
+          modeAllInput.checked = false;
+        } else {
+          modeOneInput.checked = state.mode !== 'all';
+          modeAllInput.checked = state.mode === 'all';
+        }
+      };
       const syncTargetMeta = () => {
         state.targetId = state.targetIds[0] ?? null;
         const hasNear = state.targetIds.some(tid => !primaryIdSet.has(tid));
+        const allPrimaryPicked = primary.length > 0 && primary.every(c => state.targetIds.includes(c.id));
         state.targetKind = !state.targetIds.length ? 'none' : (hasNear ? 'near' : 'primary');
-        if (hasNear) forceOneMode();
+        if (hasNear || !allPrimaryPicked) state.mode = 'one';
+        syncModeUI();
       };
-      const forceOneMode = () => { state.mode = 'one'; if (modeOneInput) modeOneInput.checked = true; if (modeAllInput) modeAllInput.checked = false; };
+      const forceOneMode = () => { state.mode = 'one'; syncModeUI(); };
       const applySkip = () => { state.action = 'skip'; state.targetIds = []; state.targetId = null; state.targetKind = 'none'; state.noReplace = true; forceOneMode(); syncTargetUI(); updCount(); };
       const applyKeep = () => { state.action = 'keep'; state.targetIds = []; state.targetId = null; state.targetKind = 'none'; state.noReplace = true; forceOneMode(); syncTargetUI(); updCount(); };
       const applyReplacePrimary = () => {
         if (!primary.length) return applySkip();
-        state.action = 'replace'; state.targetIds = [primary[0].id]; state.noReplace = false;
+        state.action = 'replace'; state.targetIds = [primary[0].id]; state.noReplace = false; state.mode = 'one';
+        syncTargetMeta(); syncTargetUI(); updCount();
+      };
+      const applyReplaceAllPrimary = () => {
+        if (!primary.length) return applySkip();
+        state.action = 'replace';
+        state.targetIds = primary.map(c => c.id).filter(id => id != null);
+        state.noReplace = false;
+        state.mode = 'all';
         syncTargetMeta(); syncTargetUI(); updCount();
       };
       const toggleTarget = (id, checked) => {
@@ -2372,8 +2392,14 @@
       similar.slice(0, 24).forEach(c => addTargetRow(c, 'near'));
       if (similar.length > 24) rows.push(h('div', { class: 'scrmgr-meta' }, `普通相似候选仅显示最相关的 24 个，共 ${similar.length} 个。`));
       if (primary.length > 1) {
-        modeOneInput = radio(groupId + 'mode', true, () => { state.mode = 'one'; });
-        modeAllInput = radio(groupId + 'mode', false, () => { state.mode = 'all'; });
+        modeOneInput = radio(groupId + 'mode', state.action === 'replace' && state.mode !== 'all', () => {
+          if (state.action !== 'replace' || !state.targetIds.length) {
+            if (!primary.length) return applySkip();
+            state.action = 'replace'; state.targetIds = [primary[0].id]; state.noReplace = false;
+          }
+          state.mode = 'one'; syncTargetMeta(); syncTargetUI(); updCount();
+        });
+        modeAllInput = radio(groupId + 'mode', state.action === 'replace' && state.mode === 'all', () => applyReplaceAllPrimary());
       }
       const modeRows = primary.length > 1 ? [
         h('label', { class: 'scrmgr-pk' }, [modeOneInput, '只替换勾选的位置（支持多选，保留首个勾选的位置）']),
@@ -2387,11 +2413,12 @@
       const heading = h('div', { class: 'scrmgr-gh' }, [h('b', {}, g.name), h('span', { class: 'scrmgr-bd ' + (isCodeSame ? 'en' : 'w') }, tagText || '有重复')]);
       body.append(h('div', { class: 'scrmgr-grp' }, [heading, ...rows, ...(modeRows.length ? [h('div', { class: 'scrmgr-meta', style: 'margin-top:8px' }, '合并方式（仅作用于完全同名 / 格式版本同族项）：'), ...modeRows] : [])]));
       resolutions.set(g.key, state);
-      controllers.push({ state, applySkip, applyKeep, applyReplacePrimary });
+      controllers.push({ state, applySkip, applyKeep, applyReplacePrimary, applyReplaceAllPrimary });
     }
     const batchBar = h('div', { class: 'scrmgr-gr', style: 'margin-bottom:6px' }, [
       btn('跳过相同 · 替换不同', () => controllers.forEach(c => c.state.isCodeSame ? c.applySkip() : (c.state.hasPrimary ? c.applyReplacePrimary() : c.applySkip()))),
       btn('全部替换首项', () => controllers.forEach(c => c.state.hasPrimary && c.applyReplacePrimary())),
+      btn('全部覆盖同名同族', () => controllers.forEach(c => c.state.hasPrimary && c.applyReplaceAllPrimary())),
       btn('全部跳过', () => controllers.forEach(c => c.applySkip())),
       btn('全部保留新增', () => controllers.forEach(c => c.applyKeep())),
     ]);
@@ -5278,5 +5305,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { jdel(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.39）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.40）已加载');
 })();
