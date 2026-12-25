@@ -2307,10 +2307,12 @@
       const isCodeSame = primary.some(c => c.codeSame);
       const defaultAction = exact.length ? (isCodeSame ? 'skip' : 'replace') : (family.length ? (isCodeSame ? 'skip' : 'replace') : 'skip');
       const initTargets = defaultAction === 'replace' && primary[0]?.id != null ? [primary[0].id] : [];
+      const candidateLabelMap = new Map();
       const state = {
         action: defaultAction,
         targetIds: initTargets,
         targetId: initTargets[0] ?? null,
+        keepId: initTargets[0] ?? null,
         targetKind: defaultAction === 'replace' && primary.length ? 'primary' : 'none',
         noReplace: defaultAction !== 'replace',
         mode: 'one',
@@ -2321,11 +2323,33 @@
       const groupId = 'tmimp' + section++;
       let modeOneInput = null, modeAllInput = null, skipRadio = null, keepRadio = null;
       const targetChecks = new Map();
+      const keepPosSel = h('select', { class: 'scrmgr-sel', onchange: e => {
+        const picked = e.target.value;
+        if (picked && state.targetIds.includes(picked)) {
+          state.keepId = picked;
+          state.targetId = picked;
+        }
+      } });
+      const keepPosWrap = h('div', { style: 'display:none;margin-top:6px' }, [
+        h('div', { class: 'scrmgr-meta', style: 'margin-bottom:4px' }, replacePlacement === 'toDest' ? '已选「导入到根目录下方」，所有勾选目标删除后新脚本统一放到根目录。' : '保留位置（多选覆盖时，新脚本放在哪个旧脚本的位置）：'),
+        replacePlacement === 'toDest' ? null : keepPosSel,
+      ]);
+      const syncKeepPosUI = () => {
+        const multi = state.action === 'replace' && state.targetIds.length > 1;
+        keepPosWrap.style.display = multi ? '' : 'none';
+        if (!multi || replacePlacement === 'toDest') return;
+        keepPosSel.textContent = '';
+        for (const tid of state.targetIds) {
+          keepPosSel.append(h('option', { value: tid }, candidateLabelMap.get(tid) || ('#' + (seq[tid] || '?'))));
+        }
+        keepPosSel.value = state.keepId && state.targetIds.includes(state.keepId) ? state.keepId : state.targetIds[0];
+      };
       const syncTargetUI = () => {
         if (skipRadio) skipRadio.checked = state.action === 'skip';
         if (keepRadio) keepRadio.checked = state.action === 'keep';
         const picked = new Set(state.targetIds);
         for (const [tid, ck] of targetChecks) ck.checked = state.action === 'replace' && picked.has(tid);
+        syncKeepPosUI();
       };
       const syncModeUI = () => {
         if (!modeOneInput || !modeAllInput) return;
@@ -2338,16 +2362,18 @@
         }
       };
       const syncTargetMeta = () => {
-        state.targetId = state.targetIds[0] ?? null;
+        const picked = new Set(state.targetIds);
+        if (!state.keepId || !picked.has(state.keepId)) state.keepId = state.targetIds[0] ?? null;
+        state.targetId = state.keepId;
         const hasNear = state.targetIds.some(tid => !primaryIdSet.has(tid));
-        const allPrimaryPicked = primary.length > 0 && primary.every(c => state.targetIds.includes(c.id));
+        const allPrimaryPicked = primary.length > 0 && primary.every(c => picked.has(c.id));
         state.targetKind = !state.targetIds.length ? 'none' : (hasNear ? 'near' : 'primary');
         if (hasNear || !allPrimaryPicked) state.mode = 'one';
         syncModeUI();
       };
       const forceOneMode = () => { state.mode = 'one'; syncModeUI(); };
-      const applySkip = () => { state.action = 'skip'; state.targetIds = []; state.targetId = null; state.targetKind = 'none'; state.noReplace = true; forceOneMode(); syncTargetUI(); updCount(); };
-      const applyKeep = () => { state.action = 'keep'; state.targetIds = []; state.targetId = null; state.targetKind = 'none'; state.noReplace = true; forceOneMode(); syncTargetUI(); updCount(); };
+      const applySkip = () => { state.action = 'skip'; state.targetIds = []; state.targetId = null; state.keepId = null; state.targetKind = 'none'; state.noReplace = true; forceOneMode(); syncTargetUI(); updCount(); };
+      const applyKeep = () => { state.action = 'keep'; state.targetIds = []; state.targetId = null; state.keepId = null; state.targetKind = 'none'; state.noReplace = true; forceOneMode(); syncTargetUI(); updCount(); };
       const applyReplacePrimary = () => {
         if (!primary.length) return applySkip();
         state.action = 'replace'; state.targetIds = [primary[0].id]; state.noReplace = false; state.mode = 'one';
@@ -2383,9 +2409,11 @@
         h('label', { class: 'scrmgr-pk' }, [keepRadio, '作为新脚本导入（保留两者）']),
       ];
       const addTargetRow = (c, matchKind, score) => {
+        const lblText = importCandidateLabel({ ...c, matchKind, ...(score !== undefined ? { score } : {}) });
+        candidateLabelMap.set(c.id, lblText);
         const ck = h('input', { type: 'checkbox', class: 'scrmgr-ck', checked: state.action === 'replace' && state.targetIds.includes(c.id), onchange: e => toggleTarget(c.id, e.target.checked) });
         targetChecks.set(c.id, ck);
-        rows.push(h('label', { class: 'scrmgr-pk' }, [ck, '替换为：' + importCandidateLabel({ ...c, matchKind, ...(score !== undefined ? { score } : {}) })]));
+        rows.push(h('label', { class: 'scrmgr-pk' }, [ck, '替换为：' + lblText]));
       };
       exact.forEach(c => addTargetRow(c, 'exact'));
       family.forEach(c => addTargetRow(c, 'family', 1));
@@ -2402,8 +2430,8 @@
         modeAllInput = radio(groupId + 'mode', state.action === 'replace' && state.mode === 'all', () => applyReplaceAllPrimary());
       }
       const modeRows = primary.length > 1 ? [
-        h('label', { class: 'scrmgr-pk' }, [modeOneInput, '只替换勾选的位置（支持多选，保留首个勾选的位置）']),
-        h('label', { class: 'scrmgr-pk' }, [modeAllInput, '替换全部完全同名 / 格式版本同族项，最后合并为一个（保留首个勾选的位置）']),
+        h('label', { class: 'scrmgr-pk' }, [modeOneInput, '只替换勾选的位置（支持多选，可自选保留位置）']),
+        h('label', { class: 'scrmgr-pk' }, [modeAllInput, '替换全部完全同名 / 格式版本同族项，最后合并为一个（可自选保留位置）']),
       ] : [];
       const tagText = [
         isCodeSame ? '代码完全相同' : (exact.length ? '同名 · 内容不同' : ''),
@@ -2411,7 +2439,8 @@
         similar.length ? `普通相似 ${similar.length}` : '',
       ].filter(Boolean).join(' · ');
       const heading = h('div', { class: 'scrmgr-gh' }, [h('b', {}, g.name), h('span', { class: 'scrmgr-bd ' + (isCodeSame ? 'en' : 'w') }, tagText || '有重复')]);
-      body.append(h('div', { class: 'scrmgr-grp' }, [heading, ...rows, ...(modeRows.length ? [h('div', { class: 'scrmgr-meta', style: 'margin-top:8px' }, '合并方式（仅作用于完全同名 / 格式版本同族项）：'), ...modeRows] : [])]));
+      syncKeepPosUI();
+      body.append(h('div', { class: 'scrmgr-grp' }, [heading, ...rows, keepPosWrap, ...(modeRows.length ? [h('div', { class: 'scrmgr-meta', style: 'margin-top:8px' }, '合并方式（仅作用于完全同名 / 格式版本同族项）：'), ...modeRows] : [])]));
       resolutions.set(g.key, state);
       controllers.push({ state, applySkip, applyKeep, applyReplacePrimary, applyReplaceAllPrimary });
     }
@@ -2492,7 +2521,10 @@
             mergeIds = allMergeIds().filter(id => !batch.mergedIds?.has(id));
           }
           else if (!resolution?.noReplace && pickedIds.length) {
-            const candidate = pickedIds.map(id => idIndex.get(id)).find(ref => ref && ref.id !== SELF && ref.list.includes(ref.s));
+            const orderedIds = resolution?.keepId && pickedIds.includes(resolution.keepId)
+              ? [resolution.keepId, ...pickedIds.filter(id => id !== resolution.keepId)]
+              : pickedIds;
+            const candidate = orderedIds.map(id => idIndex.get(id)).find(ref => ref && ref.id !== SELF && ref.list.includes(ref.s));
             if (candidate) {
               target = candidate;
               mergeIds = allMergeIds();
@@ -5305,5 +5337,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { jdel(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.40）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.41）已加载');
 })();
