@@ -4629,10 +4629,14 @@
     finally { _qrBusy = false; }
   }
   function updateEntryVisibility() {
-    const entries = ballCfg().entries, wand = D.getElementById(WAND), b = D.getElementById(BALL);
-    if (wand) wand.style.display = entries.menu ? '' : 'none';
-    if (b) b.style.display = entries.float ? 'flex' : 'none';
-    updateQuickReplyButton(entries.quick);
+    const entries = ballCfg().entries, wand = D.getElementById(WAND), rxWand = D.getElementById('rxmgr-wand'), b = D.getElementById(BALL);
+    const extOn = !window.__stmgr_coord || window.__stmgr_coord.isEnabled();
+    if (wand) wand.style.display = (extOn && entries.menu) ? '' : 'none';
+    if (rxWand) rxWand.style.display = (extOn && entries.menu) ? '' : 'none';
+    if (b) b.style.display = (extOn && entries.float) ? 'flex' : 'none';
+    updateQuickReplyButton(extOn && entries.quick);
+    try { window.__stmgr_rx?.applySharedEntries?.({ quick: extOn && entries.quick, menu: extOn && entries.menu, float: extOn && entries.float }); } catch {}
+    try { window.__stmgr_coord?.syncEntries?.(); } catch {}
   }
   function injectBall() {
     if (!D.body) return;
@@ -5262,7 +5266,7 @@
     getBackgroundImage: () => { try { return currentBackgroundImage(); } catch { return ''; } },
     injectBall,
     applyBallLook,
-    syncQuickEntry: () => { try { updateQuickReplyButton(ballCfg().entries.quick); } catch {} },
+    syncQuickEntry: (forceOn) => { try { const extOn = !window.__stmgr_coord || window.__stmgr_coord.isEnabled(); updateQuickReplyButton(typeof forceOn === 'boolean' ? forceOn : (extOn && ballCfg().entries.quick)); } catch {} },
     wakeBall: () => ballWake(),
     reliftBall: () => reliftBall(),
     getRoot: () => el.root,
@@ -5274,5 +5278,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { jdel(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.38）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.39）已加载');
 })();

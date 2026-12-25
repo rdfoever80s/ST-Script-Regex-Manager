@@ -14,6 +14,26 @@ import './regex-manager.js';
   const isEnabled = () => {
     try { return localStorage.getItem(ENABLE_KEY) !== '0'; } catch { return true; }
   };
+  const getUnifiedEntries = () => {
+    const e = window.__stmgr_sm?.getBallCfg?.()?.entries;
+    return e && typeof e === 'object' ? { quick: e.quick !== false, menu: e.menu !== false, float: e.float !== false } : { quick: true, menu: true, float: true };
+  };
+  function syncEntries() {
+    const on = isEnabled();
+    const entries = getUnifiedEntries();
+    const showMenu = on && entries.menu;
+    const showFloat = on && entries.float;
+    const showQuick = on && entries.quick;
+    const smWand = document.getElementById('scrmgr-wand');
+    const rxWand = document.getElementById('rxmgr-wand');
+    if (smWand) smWand.style.display = showMenu ? '' : 'none';
+    if (rxWand) rxWand.style.display = showMenu ? '' : 'none';
+    const sb = document.getElementById('scrmgr-ball');
+    if (sb) sb.style.display = showFloat ? 'flex' : 'none';
+    if (showFloat && getBallMode() === 'dual') mountDualBall(); else removeDualBall();
+    try { window.__stmgr_rx?.applySharedEntries?.({ quick: showQuick, menu: showMenu, float: showFloat }); } catch {}
+    try { window.__stmgr_sm?.syncQuickEntry?.(showQuick); } catch {}
+  }
   const setEnabled = on => {
     try { localStorage.setItem(ENABLE_KEY, on ? '1' : '0'); } catch {}
     if (!on) {
@@ -21,14 +41,8 @@ import './regex-manager.js';
       window.__stmgr_sm?.closeQuick?.();
       window.__stmgr_rx?.close?.();
       window.__stmgr_rx?.closeQuick?.();
-      removeDualBall();
-      const sb = document.getElementById('scrmgr-ball');
-      if (sb) sb.style.display = 'none';
-    } else {
-      const sb = document.getElementById('scrmgr-ball');
-      if (sb) sb.style.display = '';
-      syncDualBall();
     }
+    syncEntries();
     updateSettingsUI();
   };
   const getBallMode = () => {
@@ -84,6 +98,7 @@ import './regex-manager.js';
   window.__stmgr_coord = {
     getSharedPrefs,
     setSharedPrefs,
+    syncEntries,
     isEnabled,
     setEnabled,
     getBallMode,
@@ -269,7 +284,7 @@ import './regex-manager.js';
   }
 
   function removeDualBall() { document.getElementById(RX_BALL_ID)?.remove(); }
-  function syncDualBall() { if (isEnabled() && getBallMode() === 'dual') mountDualBall(); else removeDualBall(); }
+  function syncDualBall() { syncEntries(); }
 
   let settingsSelect = null, enableToggle = null;
   function updateSettingsUI() {
@@ -284,7 +299,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.5.6</b>
+        <b>脚本 &amp; 正则管理器 v3.5.39</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -321,24 +336,20 @@ import './regex-manager.js';
   }
 
   function boot() {
-    if (!isEnabled()) {
-      const sb = document.getElementById('scrmgr-ball');
-      if (sb) sb.style.display = 'none';
-    }
-    syncBars(); syncDualBall(); mountExtensionSettings(); try { window.__stmgr_sm?.syncQuickEntry?.(); } catch {}
+    syncBars();
+    mountExtensionSettings();
+    syncEntries();
   }
   setTimeout(boot, 250);
-  setTimeout(boot, 1000);
-  setTimeout(boot, 2500);
+  let _mountTries = 0;
   let _mountTimer = setInterval(() => {
     mountExtensionSettings();
     syncBars();
-    try { window.__stmgr_sm?.syncQuickEntry?.(); } catch {}
-    if (!isEnabled()) { const sb = document.getElementById('scrmgr-ball'); if (sb) sb.style.display = 'none'; }
-    if (document.getElementById('stmgr-ext-drawer')) {
+    syncEntries();
+    if (document.getElementById('stmgr-ext-drawer') || ++_mountTries >= 12) {
       clearInterval(_mountTimer);
       _mountTimer = 0;
     }
-  }, 2000);
-  console.log('[脚本&正则管理器] v3.5.38 已加载');
+  }, 1500);
+  console.log('[脚本&正则管理器] v3.5.39 已加载');
 })();

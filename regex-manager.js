@@ -3783,16 +3783,17 @@
       D.addEventListener('pointercancel', onUp, { capture: true });
     }, { passive: true });
   }
-  function updateEntryVisibility() {
-    const entries = ballCfg().entries || { quick: true, menu: true, float: true };
+  function updateEntryVisibility(sharedEntries) {
+    const src = sharedEntries || window.__stmgr_sm?.getBallCfg?.()?.entries || ballCfg().entries || { quick: true, menu: true, float: true };
+    const extOn = !window.__stmgr_coord || window.__stmgr_coord.isEnabled();
     const wand = D.getElementById(WAND), b = D.getElementById(BALL);
-    if (wand) wand.style.display = entries.menu !== false ? '' : 'none';
-    if (b) b.style.display = entries.float !== false ? 'flex' : 'none';
+    if (wand) wand.style.display = (extOn && src.menu !== false) ? '' : 'none';
+    if (b) b.style.display = (extOn && src.float !== false) ? 'flex' : 'none';
     try {
       const cur = typeof getScriptButtons === 'function' ? (getScriptButtons() || []) : null;
       if (cur && typeof replaceScriptButtons === 'function') {
-        const next = cur.map(x => x?.name === BTN ? { ...x, visible: entries.quick !== false } : x);
-        if (!cur.some(x => x?.name === BTN)) next.push({ name: BTN, visible: entries.quick !== false });
+        const next = cur.map(x => x?.name === BTN ? { ...x, visible: extOn && src.quick !== false } : x);
+        if (!cur.some(x => x?.name === BTN)) next.push({ name: BTN, visible: extOn && src.quick !== false });
         replaceScriptButtons(next);
       }
     } catch {}
@@ -4494,6 +4495,7 @@
   try {
     const menu = D.getElementById('extensionsMenu');
     if (menu) menu.append(h('div', { id: WAND, class: 'list-group-item flex-container flexGap5 interactable', tabindex: '0', title: '安全批量管理酒馆正则', onclick: () => { try { menu.style.display = 'none'; } catch {} open(); } }, [h('div', { class: 'fa-solid fa-wand-magic-sparkles extensionsMenuExtensionButton' }), h('span', {}, '正则管理器')]));
+    updateEntryVisibility();
   } catch {}
   try { appendInexistentScriptButtons([{ name: BTN, visible: ballCfg().entries?.quick !== false }]); } catch {}
   try { eventOnButton(BTN, open); } catch {}
@@ -4560,6 +4562,7 @@
   }
   window.__stmgr_rx = {
     applySharedPrefs,
+    applySharedEntries: updateEntryVisibility,
     open,
     close,
     openQuick,
