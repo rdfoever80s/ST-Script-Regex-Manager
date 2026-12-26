@@ -190,6 +190,7 @@
     presets: [],
     activePreset: '',
     vmSync: false,
+    deferSwitchReload: true,
     qsearch: true,
     qDel: true,
     qarrows: false,
@@ -1267,7 +1268,8 @@
     const beauty = isDisplayOnly(node);
     const existsInBase = baseMap.has(id);
 
-    if (beauty && S.instantBeauty !== false && existsInBase) {
+    const canLiveToggle = S.deferSwitchReload === false && S.instantBeauty !== false;
+    if (beauty && canLiveToggle && existsInBase) {
       if (isGen()) {
         node.enabled = checked;
         pendingSwitchQueue.set(`${baseScope}|${baseOwner}|${id}`, { id, checked, scope: baseScope, owner: baseOwner, name: regexName(node) });
@@ -1340,7 +1342,7 @@
       stage(t => { const l = locate(t, fid); if (l) l.node.enabled = checked; return `已${checked ? '启用' : '禁用'}空分组`; });
       return;
     }
-    const allDisplaySaved = S.instantBeauty !== false && f.scripts.every(s => isDisplayOnly(s) && baseMap.has(s.id));
+    const allDisplaySaved = S.deferSwitchReload === false && S.instantBeauty !== false && f.scripts.every(s => isDisplayOnly(s) && baseMap.has(s.id));
     if (allDisplaySaved) {
       if (isGen()) {
         f.enabled = checked;
@@ -2883,9 +2885,10 @@
     const syncPref = p => { try { window.__stmgr_coord?.setSharedPrefs?.(p, 'regex'); } catch {} };
     modal('偏好与安全', h('div', {}, [
       lbl('安全保存（核心）'),
+      swRow('拦截正则开关，点「总保存」再统一刷新', S.deferSwitchReload !== false, v => { S.deferSwitchReload = v; save(); }),
       swRow('仅影响显示（美化/隐藏）开关实时生效', S.instantBeauty !== false, v => { S.instantBeauty = v; save(); }),
       swRow('点击「总保存」前弹出修改预览确认', S.confirmSave !== false, v => { S.confirmSave = v; save(); }),
-      h('div', { class: 'rxmgr-meta', style: 'padding:4px 0 8px;line-height:1.6' }, '除单条「美化」开关（且已开启上方选项）外，所有编辑、排序、删除、导入、新建以及非美化开关都只会暂存在草稿中，必须点击「总保存」才会推送到酒馆。'),
+      h('div', { class: 'rxmgr-meta', style: 'padding:4px 0 8px;line-height:1.6' }, '默认开启拦截：所有正则与分组开关改动都会先暂存在草稿里，不触发中间聊天刷新，点「总保存」后统一写入并只刷新一次（带单飞互斥与空聊天保护）。关闭拦截后，恢复已保存「美化/隐藏」开关实时生效。'),
       lbl('文件夹'),
       swRow('标题吸顶（点一下收起）', !!S.sticky, v => { S.sticky = v; save(); updStuck(); syncPref({ sticky: v }); }),
       swRow('吸顶跟随文件夹颜色', S.stickyColor !== false, v => { S.stickyColor = v; save(); updStuck(); syncPref({ stickyColor: v }); }),
