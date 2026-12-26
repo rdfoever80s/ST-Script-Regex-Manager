@@ -502,14 +502,24 @@
   }
   function isGen() {
     try {
-      const b = D.getElementById('mes_stop') || document.getElementById('mes_stop');
-      if (b) {
-        if (P.getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0) return true;
-        genFlag = 0;
-        return false;
+      const ctx = _getStCtx();
+      // 优先相信酒馆事件状态与真实生成标记，避免主题把 #mes_stop 常显时误判为生成中。
+      if (ctx?.streamingProcessor) return true;
+      const sendBtn = D.getElementById('send_but') || document.getElementById('send_but');
+      const stopBtn = D.getElementById('mes_stop') || document.getElementById('mes_stop');
+      const isVis = el => {
+        if (!el || el.classList?.contains('displayNone') || el.hidden) return false;
+        const cs = P.getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05 && el.getClientRects().length > 0;
+      };
+      if (sendBtn && isVis(sendBtn)) {
+        // 发送按钮仍正常可见时（如 974631 主题把停止图标也常驻显示），仅当确有未结束的 GENERATION_STARTED 才视为生成中。
+        return !!genFlag && Date.now() - genFlag < 180000;
       }
+      if (stopBtn && isVis(stopBtn)) return true;
+      if (stopBtn) { genFlag = 0; return false; }
     } catch {}
-    return !!genFlag && Date.now() - genFlag < 300000;
+    return !!genFlag && Date.now() - genFlag < 180000;
   }
   function stopIdleWatch() {
     if (idlePollTimer) { clearInterval(idlePollTimer); idlePollTimer = 0; }
@@ -3049,7 +3059,7 @@
     const km = KIND_META[regexKind(s)];
     const r = h('div', { class: 'rxmgr-row' + (sub ? ' sub' : '') + (s.enabled ? '' : ' off') + (dirtyInfo.dirtyIds.has(s.id) ? ' is-dirty' : ''), 'data-id': s.id }, [
       h('div', { class: 'rxmgr-nm' }, [h('div', { class: 'n', title: regexName(s) }, hlNodes(regexName(s), qq2))]),
-      qPinned('arrows') || qPinned('edit') || qPinned('del') ? null : h('span', { class: 'rxmgr-bd ' + km.cls, style: 'font-size:9.5px;padding:1px 4px;margin-right:2px' }, km.text),
+      h('span', { class: 'rxmgr-bd ' + km.cls, style: 'font-size:9.5px;padding:1px 4px;margin-right:2px;flex:none' }, km.text),
       qRowActs(s.id, first, last, () => dlgEdit(s.id), () => delIds([s.id]), lockMove),
       h('input', { type: 'checkbox', class: 'rxmgr-sw', checked: !!s.enabled, onchange: e => toggleRegexSwitch(s.id, e.target.checked) }),
     ]);

@@ -299,7 +299,7 @@ import './regex-manager.js';
     wrap.className = 'inline-drawer';
     wrap.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>脚本 &amp; 正则管理器 v3.5.41</b>
+        <b>脚本 &amp; 正则管理器 v3.5.42</b>
         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content stmgr-ext-box">
@@ -351,5 +351,5 @@ import './regex-manager.js';
       _mountTimer = 0;
     }
   }, 1500);
-  console.log('[脚本&正则管理器] v3.5.41 已加载');
+  console.log('[脚本&正则管理器] v3.5.42 已加载');
 })();
