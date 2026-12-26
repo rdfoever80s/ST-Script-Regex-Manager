@@ -120,8 +120,29 @@
     }
     if (window.TavernHelper && typeof window.TavernHelper.replaceTavernRegexes === 'function') {
       const r = await window.TavernHelper.replaceTavernRegexes(arr, opt);
+      if (flush) {
+        try {
+          const ctx = window.SillyTavern?.getContext?.() || P?.SillyTavern?.getContext?.();
+          if (opt?.type === 'character' && ctx) {
+            if (typeof ctx.saveCharacterDebounced?.flush === 'function') {
+              try { ctx.saveCharacterDebounced.flush(); } catch {}
+            }
+            const cid = ctx.characterId;
+            const ch = cid !== undefined && cid !== null ? ctx.characters?.[Number(cid)] : null;
+            const ext = ch?.data?.extensions;
+            if (ext && typeof ctx.writeExtensionField === 'function' && Array.isArray(ext.regex_scripts)) {
+              await ctx.writeExtensionField(Number(cid), 'regex_scripts', ext.regex_scripts);
+            }
+          } else if (opt?.type === 'preset' && typeof ctx?.saveSettingsDebounced?.flush === 'function') {
+            ctx.saveSettingsDebounced();
+            ctx.saveSettingsDebounced.flush();
+          }
+        } catch (pe) {
+          try { if (typeof rxLog === 'function') rxLog('WARN', `作用域落盘校验失败 (${scopeLabel})`, String(pe?.message || pe)); } catch {}
+        }
+      }
       try {
-        if (typeof rxLog === 'function') rxLog('INFO', `酒馆正则写入 (${scopeLabel}): ${arr?.length || 0} 条`, { via: 'TavernHelper' });
+        if (typeof rxLog === 'function') rxLog('INFO', `酒馆正则写入 (${scopeLabel}): ${arr?.length || 0} 条`, { via: 'TavernHelper', flush });
       } catch {}
       return r;
     }

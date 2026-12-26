@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.43`
+当前版本：`v3.5.44`
 
 ## 核心特性
 
@@ -68,6 +68,7 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+- **v3.5.44**：修复**角色卡 / 预设**作用域下导入或修改脚本、正则后立即刷新页面可能丢失的问题：`script-manager.js` 在 `replaceScriptTrees()` 后新增 `persistScopeAfterWrite()`，`regex-manager.js` 在 `replaceTavernRegexes(..., { flush: true })` 后补齐角色卡 `saveCharacterDebounced.flush()` + `writeExtensionField`（自动识别已有 `tavern_helper` / `TavernHelper` 与 `regex_scripts` 键名，不臆造键名）以及预设 `saveSettingsDebounced.flush()`，确保落盘完成再显示 `✓ 已同步`。未改动任何 CSS。
 - **v3.5.43**：正则管理器「偏好与安全」新增独立开关 **拦截正则开关，点「总保存」再统一刷新**（`S.deferSwitchReload`，默认开启）：开启时所有单条与分组开关（含美化/隐藏）全部先暂存在草稿中，避免连续切换导致多次 `reloadCurrentChat()` 耗时或异常，点击「总保存」后才统一写入并仅安全刷新一次；关闭后恢复原有「美化/隐藏」开关实时生效模式。未改动任何 CSS。
 - **v3.5.42**：① 修复部分酒馆主题把 `#mes_stop` 停止图标常驻显示时，`isGen()` 误判为「聊天生成中」、导致「总保存」被拦截且美化开关被迫暂存的问题（改为优先判断 `streamingProcessor`、发送按钮可见态与真实 `GENERATION_STARTED` 事件）。② 恢复正则快捷小面板条目上被 `v3.5.36`/`v3.5.37` 默认开启垃圾桶后误隐藏的「美化 / 功能」紫色标签。
 - **v3.5.41**：处理重复脚本多选覆盖（勾选 2 个及以上目标）时新增「保留位置」下拉选择（`state.keepId`），可明确指定新脚本最终保留在哪个旧脚本的位置；若选的是「导入到根目录下方」则直接给出说明提示；取消勾选当前保留位时自动顺延至剩余首个目标。未改动任何 CSS。

@@ -409,6 +409,30 @@
     if (dragging) { schedule(400); return inflight; }
     return inflight = doFlush();
   }
+  async function persistScopeAfterWrite(type) {
+    try {
+      const ctx = window.SillyTavern?.getContext?.() || P?.SillyTavern?.getContext?.();
+      if (!ctx) return;
+      if (type === 'character') {
+        if (typeof ctx.saveCharacterDebounced?.flush === 'function') {
+          try { ctx.saveCharacterDebounced.flush(); } catch {}
+        }
+        const cid = ctx.characterId;
+        const ch = cid !== undefined && cid !== null ? ctx.characters?.[Number(cid)] : null;
+        const ext = ch?.data?.extensions;
+        if (ext && typeof ext === 'object' && typeof ctx.writeExtensionField === 'function') {
+          const thKey = Object.keys(ext).find(k => /^tavern[_-]?helper$/i.test(k));
+          if (thKey) await ctx.writeExtensionField(Number(cid), thKey, ext[thKey]);
+        }
+      } else if (type === 'preset' || type === 'global') {
+        if (typeof ctx.saveSettingsDebounced?.flush === 'function') {
+          try { ctx.saveSettingsDebounced(); ctx.saveSettingsDebounced.flush(); } catch {}
+        }
+      }
+    } catch (e) {
+      console.warn('[脚本管理器] 作用域落盘校验失败：', type, e);
+    }
+  }
   async function doFlush() {
     const type = baseScope, v = ver;
     const stop = msg => { flushing = false; pending = false; jdel(K.re); undo = []; baseSig = null; toast(msg, true, 5000); load(); render(); [el.sync, el.qsync].forEach(e => e && (e.textContent = '未同步')); };
@@ -419,6 +443,7 @@
       if (ownerKey(type) !== baseOwner || treeSig(fresh) !== baseSig) return stop('酒馆里的脚本库刚变过，已重新读取，请再操作一次');
       jset(K.re, Date.now()); jset(K.rv, quickOn() ? 'quick' : el.root.classList.contains('on') ? 'main' : '');
       await replaceScriptTrees(keepData(sh(trees), fresh), { type });
+      await persistScopeAfterWrite(type);
       if (baseScope === type) baseSig = treeSig(getScriptTrees({ type }));
     } catch (e) { return stop('同步失败：' + (e?.message || e)); }
     finally { flushing = false; }
@@ -5337,5 +5362,5 @@
   window.addEventListener('pagehide', () => { flush(); });
   window.addEventListener('pageshow', () => { try { keepStyle(); } catch {} });
   if (Date.now() - jget(K.re, 0) < 20000) { jdel(K.re); const v = jget(K.rv, 'main'); if (v === 'quick') openQuick(); else if (v === 'main') open(); }
-  console.log('[脚本管理器] v2.66.19（整合版 v3.5.43）已加载');
+  console.log('[脚本管理器] v2.66.19（整合版 v3.5.44）已加载');
 })();
