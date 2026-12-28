@@ -2688,9 +2688,10 @@
   }
   function toggleTray(id, button) {
     const was = menuId === id; menuId = was ? '' : id;
-    if (was) return closeTrays();
+    if (was) { const rest = nextRows(button.closest('.scrmgr-row')?.nextElementSibling); closeTrays(); return softIn(rest); }
     const t = makeTray(id); t.classList.add('on');
     closeTrays(); button.closest('.scrmgr-row').after(t); button.classList.add('on');
+    softIn([t]);
     t.scrollIntoView({ block: 'nearest' });
   }
   // 点名称区域：这一行按键开着就只收按键；否则文件夹展开 / 收起
@@ -2786,6 +2787,9 @@
     P.requestAnimationFrame(step);
   }
   // 文件夹开合只增删它自己的子行，不重画整张列表
+  // 原生 CSS 淡入；从 0.4 起步，玻璃背景上不会露出空白
+  const softIn = nodes => nodes.slice(0, 16).forEach(n => { n.classList.remove('stm-in'); n.classList.add('stm-in'); n.addEventListener('animationend', () => n.classList.remove('stm-in'), { once: true }); });
+  const nextRows = node => { const out = []; for (let n = node?.nextElementSibling; n && out.length < 16; n = n.nextElementSibling) out.push(n); return out; };
   function foldInPlace(id) {
     const head = mainRowById.get(id), vc = S.vm.main;
     if (!head?.isConnected || el.list._painting || q.trim()) return false;
@@ -2811,6 +2815,7 @@
       head.after(...added);
     } else removeSubs(head);
     el.list.scrollTop += head.getBoundingClientRect().top - top;
+    softIn(opening ? added : nextRows(head));
     save(); syncFolderRefraction(el.list); syncExpandBtns(); if (el.stuck) updStuck();
     return true;
   }
@@ -4109,6 +4114,8 @@
 .scrmgr-tray{display:grid;grid-template-rows:0fr;flex:none;opacity:0;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1),opacity .2s ease}
 .scrmgr-tray.on{grid-template-rows:1fr;opacity:1}
 .scrmgr-tray-in{overflow:hidden;min-height:0}
+@keyframes stm-in{from{opacity:.4}}
+.stm-in{animation:stm-in .16s ease-out}
 .scrmgr-tray-bar{display:flex;gap:6px;padding:6px 8px 8px}
 .scrmgr-tray-bar .scrmgr-b{flex:1;min-width:0;min-height:36px;transform:translateY(-8px);transition:transform .3s cubic-bezier(.22,1,.36,1)}
 .scrmgr-tray.on .scrmgr-tray-bar .scrmgr-b{transform:none}

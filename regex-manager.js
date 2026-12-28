@@ -2180,9 +2180,10 @@
   function toggleTray(id, button) {
     const was = menuId === id; menuId = was ? '' : id;
     closeTrays();
-    if (was) return;
+    if (was) return softIn(nextRows(button.closest('.rxmgr-row')));
     const t = makeTray(id);
     button.closest('.rxmgr-row')?.after(t);
+    softIn([t]);
     button.classList.add('on');
   }
   function rowTools(id, first, last, edit, del) {
@@ -2263,6 +2264,9 @@
   }
 
   // 文件夹开合只增删它自己的子行，不重画整张列表
+  // 原生 CSS 淡入；从 0.4 起步，玻璃背景上不会露出空白
+  const softIn = nodes => nodes.slice(0, 16).forEach(n => { n.classList.remove('stm-in'); n.classList.add('stm-in'); n.addEventListener('animationend', () => n.classList.remove('stm-in'), { once: true }); });
+  const nextRows = node => { const out = []; for (let n = node?.nextElementSibling; n && out.length < 16; n = n.nextElementSibling) out.push(n); return out; };
   function foldInPlace(id) {
     const head = mainRowById.get(id), vc = S.vm.main;
     if (!head?.isConnected || el.list._painting || q.trim()) return false;
@@ -2288,6 +2292,7 @@
       head.after(...added);
     } else removeSubs(head);
     el.list.scrollTop += head.getBoundingClientRect().top - top;
+    softIn(opening ? added : nextRows(head));
     save(); syncFolderRefraction(el.list); syncExpandBtns(); if (el.stuck) updStuck();
     return true;
   }
@@ -4106,6 +4111,8 @@
 #rxmgr-root .rxmgr-b,#rxmgr-root .rxmgr-tab,#rxmgr-root .rxmgr-ar2,#rxmgr-root .rxmgr-in,#rxmgr-root .rxmgr-sel{border-radius:10px}
 #rxmgr-root .rxmgr-win,#rxmgr-root .rxmgr-box{border-radius:16px}
 #rxmgr-root .rxmgr-b,#rxmgr-root .rxmgr-tab{font-size:12px}
+@keyframes stm-in{from{opacity:.4}}
+.stm-in{animation:stm-in .16s ease-out}
 .rxmgr-tray{display:grid;grid-template-rows:0fr;flex:none;opacity:0;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1),opacity .2s ease}
 .rxmgr-tray.on{grid-template-rows:1fr;opacity:1}
 .rxmgr-tray-in{overflow:hidden;min-height:0}
