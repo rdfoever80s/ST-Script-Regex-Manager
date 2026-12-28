@@ -2684,11 +2684,9 @@
   const below = node => { const out = []; for (let n = node.nextElementSibling; n && out.length < 22; n = n.nextElementSibling) { out.push(n); if (n.getBoundingClientRect().top > P.innerHeight + 200) break; } return out; };
   function closeTrays() {
     el.list.querySelectorAll('.scrmgr-tray[data-tray]').forEach(t => {
-      t.removeAttribute('data-tray');
-      const y = t.offsetHeight, bar = t.firstElementChild;
-      bar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 80, easing: 'ease-out', fill: 'forwards' });
-      const list = below(t).map(n => n.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-y}px)` }], { duration: 200, delay: 60, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards', composite: 'add' }));
-      setTimeout(() => { t.remove(); list.forEach(a => a.cancel()); }, 280);
+      const rest = below(t);
+      t.remove();
+      rest.forEach(n => n.animate([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' }));
     });
     el.list.querySelectorAll('.scrmgr-more.on').forEach(b => b.classList.remove('on'));
   }
@@ -2697,11 +2695,8 @@
     if (was) return closeTrays();
     const t = makeTray(id); t.classList.add('on');
     closeTrays(); button.closest('.scrmgr-row').after(t); button.classList.add('on');
-    const y = t.offsetHeight;
-    below(t).forEach(n => n.animate([{ transform: `translateY(${-y}px)` }, { transform: 'translateY(0)' }], { duration: 190, easing: 'cubic-bezier(.2,.9,.3,1)', composite: 'add' }));
-    // 先把下面的条目让开，再让按键出现：按键在条目移到位之后（约 0.2 秒）才淡入
-    t.firstElementChild.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 170, delay: 190, easing: 'ease-out', fill: 'backwards' });
-    setTimeout(() => t.isConnected && t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 380);
+    t.firstElementChild.animate([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' });
+    t.scrollIntoView({ block: 'nearest' });
   }
   // 点名称区域：这一行按键开着就只收按键；否则文件夹展开 / 收起
   function onRowTap(e) {
@@ -2775,6 +2770,7 @@
     const FIRST = 28, CHUNK = 24;
     let idx = 0;
     listEl.textContent = '';
+    listEl._painting = jobs.length > FIRST;
     const flushChunk = (limit) => {
       if (listEl._smPaintToken !== token) return;
       const frag = D.createDocumentFragment();
@@ -2790,10 +2786,43 @@
       if (listEl._smPaintToken !== token) return;
       flushChunk(CHUNK);
       if (idx < jobs.length) P.requestAnimationFrame(step);
-      else if (onDone) onDone();
+      else { listEl._painting = false; if (onDone) onDone(); }
     };
     P.requestAnimationFrame(step);
   }
+  // 文件夹开合只增删它自己的子行，不重画整张列表
+  const fadeRows = nodes => nodes.slice(0, 16).forEach(n => n.animate?.([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' }));
+  function foldInPlace(id) {
+    const head = mainRowById.get(id), vc = S.vm.main;
+    if (!head?.isConnected || el.list._painting || q.trim()) return false;
+    const node = (vmActive(vc) ? viewTreesFor(vc) : trees).find(x => x.id === id);
+    if (!node) return false;
+    const opening = !S.open[id], top = head.getBoundingClientRect().top;
+    menuId = ''; closeTrays();
+    const setOpen = (row, on) => {
+      S.open[row.dataset.id] = on;
+      const chev = row.querySelector('.scrmgr-chev');
+      chev?.replaceChildren(folderChevron(on));
+      chev?.setAttribute('aria-label', on ? '收起文件夹' : '展开文件夹');
+    };
+    const removeSubs = row => { while (row.nextElementSibling?.matches('.scrmgr-row.sub')) { const n = row.nextElementSibling; mainRowById.delete(n.dataset.id); n.remove(); } };
+    if (S.accordion && opening) {
+      el.list.querySelectorAll('.scrmgr-row.fd[data-id]').forEach(row => { if (row !== head && S.open[row.dataset.id]) { removeSubs(row); setOpen(row, false); } });
+      S.open = {};
+    }
+    setOpen(head, opening);
+    let added = [];
+    if (opening) {
+      added = node.scripts.map((item, k) => row(item, true, k, node.scripts.length, false));
+      head.after(...added);
+    } else removeSubs(head);
+    el.list.scrollTop += head.getBoundingClientRect().top - top;
+    if (opening) fadeRows(added);
+    else { const rest = []; for (let n = head.nextElementSibling; n && rest.length < 16; n = n.nextElementSibling) rest.push(n); fadeRows(rest); }
+    save(); syncFolderRefraction(el.list); syncExpandBtns(); if (el.stuck) updStuck();
+    return true;
+  }
+
   function render() {
     if (!el.list) return;
     if (quickOn()) return renderQuick();
@@ -2818,7 +2847,7 @@
           if (fm || has(script)) { matchIds.push(script.id); matched++; if (kids) kids.push([script, k]); }
         }
         if (qq && !fm && !matched) continue;
-        const tg = () => { if (S.accordion && !open) S.open = {}; S.open[f.id] = !open; save(); render(); if (S.accordion && !open) mainRowById.get(f.id)?.scrollIntoView({ block: 'nearest' }); if (!open) { let n = mainRowById.get(f.id)?.nextElementSibling; for (let c = 0; n && c < 14 && !n.classList.contains('fd'); c++, n = n.nextElementSibling) n.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'translateY(0)' }], ANIM); } };
+        const tg = () => { if (foldInPlace(f.id)) return; const was = !!S.open[f.id]; if (S.accordion && !was) S.open = {}; S.open[f.id] = !was; save(); render(); };
         jobs.push(() => {
           let r;
           r = h('div', { class: 'scrmgr-row fd' + (f.enabled === false ? ' off' : ''), 'data-id': f.id, style: okColor(f.color) ? `--scrmgr-row-accent:${f.color}` : '' }, [

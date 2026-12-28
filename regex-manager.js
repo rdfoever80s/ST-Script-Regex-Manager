@@ -2180,9 +2180,10 @@
   function toggleTray(id, button) {
     const was = menuId === id; menuId = was ? '' : id;
     closeTrays();
-    if (was) return;
+    if (was) { const rest = []; for (let n = button.closest('.rxmgr-row')?.nextElementSibling; n && rest.length < 16; n = n.nextElementSibling) rest.push(n); fadeRows(rest); return; }
     const t = makeTray(id);
     button.closest('.rxmgr-row')?.after(t);
+    t.animate?.([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' });
     button.classList.add('on');
   }
   function rowTools(id, first, last, edit, del) {
@@ -2243,6 +2244,7 @@
   function paintList(listEl, jobs, st, onFirst, onDone) {
     const token = {}; listPaint.set(listEl, token);
     listEl.textContent = '';
+    listEl._painting = true;
     let i = 0;
     const flush = n => {
       const frag = D.createDocumentFragment();
@@ -2252,13 +2254,46 @@
     flush(Math.max(36, Math.ceil(((st || 0) + (listEl.clientHeight || 700) * 1.5) / 30)));
     if (st) listEl.scrollTop = st;
     if (onFirst) onFirst();
-    if (i >= jobs.length) { if (onDone) onDone(); return; }
+    if (i >= jobs.length) { listEl._painting = false; if (onDone) onDone(); return; }
     const step = () => {
       if (listPaint.get(listEl) !== token) return;
       flush(90);
-      if (i < jobs.length) P.requestAnimationFrame(step); else if (onDone) onDone();
+      if (i < jobs.length) P.requestAnimationFrame(step); else { listEl._painting = false; if (onDone) onDone(); }
     };
     P.requestAnimationFrame(step);
+  }
+
+  // 文件夹开合只增删它自己的子行，不重画整张列表
+  const fadeRows = nodes => nodes.slice(0, 16).forEach(n => n.animate?.([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' }));
+  function foldInPlace(id) {
+    const head = mainRowById.get(id), vc = S.vm.main;
+    if (!head?.isConnected || el.list._painting || q.trim()) return false;
+    const node = (vmActive(vc) ? viewTreesFor(vc) : trees).find(x => x.id === id);
+    if (!node) return false;
+    const opening = !S.open[id], top = head.getBoundingClientRect().top;
+    menuId = ''; closeTrays();
+    const setOpen = (row, on) => {
+      S.open[row.dataset.id] = on;
+      const chev = row.querySelector('.rxmgr-chev');
+      chev?.replaceChildren(folderChevron(on));
+      chev?.setAttribute('aria-label', on ? '收起文件夹' : '展开文件夹');
+    };
+    const removeSubs = row => { while (row.nextElementSibling?.matches('.rxmgr-row.sub')) { const n = row.nextElementSibling; mainRowById.delete(n.dataset.id); n.remove(); } };
+    if (S.accordion && opening) {
+      el.list.querySelectorAll('.rxmgr-row.fd[data-id]').forEach(row => { if (row !== head && S.open[row.dataset.id]) { removeSubs(row); setOpen(row, false); } });
+      S.open = {};
+    }
+    setOpen(head, opening);
+    let added = [];
+    if (opening) {
+      added = node.scripts.map((item, k) => row(item, true, k, node.scripts.length, false));
+      head.after(...added);
+    } else removeSubs(head);
+    el.list.scrollTop += head.getBoundingClientRect().top - top;
+    if (opening) fadeRows(added);
+    else { const rest = []; for (let n = head.nextElementSibling; n && rest.length < 16; n = n.nextElementSibling) rest.push(n); fadeRows(rest); }
+    save(); syncFolderRefraction(el.list); syncExpandBtns(); if (el.stuck) updStuck();
+    return true;
   }
 
   function render() {
@@ -2287,7 +2322,7 @@
           if (fm || rowVisible(item, qq, 'all')) { matchIds.push(item.id); if (open) kids.push([item, k]); }
         }
         if (qq && !fm && !kids.length) continue;
-        const tg = () => { if (S.accordion && !open) S.open = {}; S.open[f.id] = !open; save(); render(); };
+        const tg = () => { if (foldInPlace(f.id)) return; const was = !!S.open[f.id]; if (S.accordion && !was) S.open = {}; S.open[f.id] = !was; save(); render(); };
         jobs.push(() => {
           let r;
           r = h('div', { class: 'rxmgr-row fd' + (f.enabled === false ? ' off' : ''), 'data-id': f.id, style: okColor(f.color) ? `--rxmgr-row-accent:${f.color}` : '' }, [
