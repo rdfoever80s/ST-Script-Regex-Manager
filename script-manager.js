@@ -2683,11 +2683,7 @@
   const ANIM = { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' };
   const below = node => { const out = []; for (let n = node.nextElementSibling; n && out.length < 22; n = n.nextElementSibling) { out.push(n); if (n.getBoundingClientRect().top > P.innerHeight + 200) break; } return out; };
   function closeTrays() {
-    el.list.querySelectorAll('.scrmgr-tray[data-tray]').forEach(t => {
-      const rest = below(t);
-      t.remove();
-      rest.forEach(n => n.animate([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' }));
-    });
+    el.list.querySelectorAll('.scrmgr-tray[data-tray]').forEach(t => t.remove());
     el.list.querySelectorAll('.scrmgr-more.on').forEach(b => b.classList.remove('on'));
   }
   function toggleTray(id, button) {
@@ -2695,7 +2691,6 @@
     if (was) return closeTrays();
     const t = makeTray(id); t.classList.add('on');
     closeTrays(); button.closest('.scrmgr-row').after(t); button.classList.add('on');
-    t.firstElementChild.animate([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' });
     t.scrollIntoView({ block: 'nearest' });
   }
   // 点名称区域：这一行按键开着就只收按键；否则文件夹展开 / 收起
@@ -2791,7 +2786,6 @@
     P.requestAnimationFrame(step);
   }
   // 文件夹开合只增删它自己的子行，不重画整张列表
-  const fadeRows = nodes => nodes.slice(0, 16).forEach(n => n.animate?.([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' }));
   function foldInPlace(id) {
     const head = mainRowById.get(id), vc = S.vm.main;
     if (!head?.isConnected || el.list._painting || q.trim()) return false;
@@ -2817,8 +2811,6 @@
       head.after(...added);
     } else removeSubs(head);
     el.list.scrollTop += head.getBoundingClientRect().top - top;
-    if (opening) fadeRows(added);
-    else { const rest = []; for (let n = head.nextElementSibling; n && rest.length < 16; n = n.nextElementSibling) rest.push(n); fadeRows(rest); }
     save(); syncFolderRefraction(el.list); syncExpandBtns(); if (el.stuck) updStuck();
     return true;
   }

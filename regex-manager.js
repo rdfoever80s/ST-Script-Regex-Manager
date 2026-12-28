@@ -2180,10 +2180,9 @@
   function toggleTray(id, button) {
     const was = menuId === id; menuId = was ? '' : id;
     closeTrays();
-    if (was) { const rest = []; for (let n = button.closest('.rxmgr-row')?.nextElementSibling; n && rest.length < 16; n = n.nextElementSibling) rest.push(n); fadeRows(rest); return; }
+    if (was) return;
     const t = makeTray(id);
     button.closest('.rxmgr-row')?.after(t);
-    t.animate?.([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' });
     button.classList.add('on');
   }
   function rowTools(id, first, last, edit, del) {
@@ -2264,7 +2263,6 @@
   }
 
   // 文件夹开合只增删它自己的子行，不重画整张列表
-  const fadeRows = nodes => nodes.slice(0, 16).forEach(n => n.animate?.([{ opacity: 0, offset: 0 }], { duration: 160, easing: 'ease-out' }));
   function foldInPlace(id) {
     const head = mainRowById.get(id), vc = S.vm.main;
     if (!head?.isConnected || el.list._painting || q.trim()) return false;
@@ -2290,8 +2288,6 @@
       head.after(...added);
     } else removeSubs(head);
     el.list.scrollTop += head.getBoundingClientRect().top - top;
-    if (opening) fadeRows(added);
-    else { const rest = []; for (let n = head.nextElementSibling; n && rest.length < 16; n = n.nextElementSibling) rest.push(n); fadeRows(rest); }
     save(); syncFolderRefraction(el.list); syncExpandBtns(); if (el.stuck) updStuck();
     return true;
   }
