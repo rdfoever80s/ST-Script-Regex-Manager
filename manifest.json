@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "ST-Script-Regex-Manager",
-  "version": "3.5.47",
+  "version": "3.5.48",
   "description": "脚本管理器 v2.66.19 与正则管理器 v1.3.0 合并版。3.5.44：修复角色卡/预设作用域下导入或修改脚本与正则后立即刷新页面可能未落盘丢失的问题，写入完成后强制 flush 并通过 writeExtensionField 持久化角色卡扩展字段。"
 }

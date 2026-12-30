@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.44`
+当前版本：`v3.5.48`
 
 ## 核心特性
 
@@ -67,6 +67,11 @@ ST-Script-Regex-Manager/
 - **排查同步异常**：无需打开浏览器控制台，直接打开 `正则管理器 → 偏好 → 查看内置日志`，点击「复制全部」即可获取柏宝箱读取桶键、写入前后组数、校验状态（`verified`）及生成保护队列记录。
 
 ## 更新日志
+
+### v3.5.48
+- **修复主面板分组行垃圾桶按钮始终外显问题（`regex-manager.js`）**：移除主面板分组行里误读快捷面板开关 `S.qDel` 的多余硬编码垃圾桶按钮（此前关闭「偏好与安全 → 常驻按键 → 删除（垃圾桶）」仍会显示，开启时还会重复出现两个，且点击跳过确认弹窗直接删组）；现统一由 `rowTools()` 严格遵循主面板常驻按键设置，并走 `dlgDelFolder()` 弹窗确认。
+- **补齐默认分组删除保护**：`rowTools()` 与 `qRowActs()` 新增可选 `noDel` 参数（与脚本端对齐），在「默认分组」（`__ungrouped`）上禁用删除按钮，并在 `dlgFolder()` / `dlgDelFolder()` 中拦截默认分组删除以防误删未分组正则。
+- **清理细节**：补齐 `S.qview` 初始化默认字段 `statusFilter: true`；同步更新 `manifest.json` 与 `README.md` 版本号至 `v3.5.48`。
 
 - **v3.5.44**：修复**角色卡 / 预设**作用域下导入或修改脚本、正则后立即刷新页面可能丢失的问题：`script-manager.js` 在 `replaceScriptTrees()` 后新增 `persistScopeAfterWrite()`，`regex-manager.js` 在 `replaceTavernRegexes(..., { flush: true })` 后补齐角色卡 `saveCharacterDebounced.flush()` + `writeExtensionField`（自动识别已有 `tavern_helper` / `TavernHelper` 与 `regex_scripts` 键名，不臆造键名）以及预设 `saveSettingsDebounced.flush()`，确保落盘完成再显示 `✓ 已同步`。未改动任何 CSS。
 - **v3.5.43**：正则管理器「偏好与安全」新增独立开关 **拦截正则开关，点「总保存」再统一刷新**（`S.deferSwitchReload`，默认开启）：开启时所有单条与分组开关（含美化/隐藏）全部先暂存在草稿中，避免连续切换导致多次 `reloadCurrentChat()` 耗时或异常，点击「总保存」后才统一写入并仅安全刷新一次；关闭后恢复原有「美化/隐藏」开关实时生效模式。未改动任何 CSS。

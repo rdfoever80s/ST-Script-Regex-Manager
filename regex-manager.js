@@ -240,7 +240,7 @@
   if (!Array.isArray(S.sbBar)) S.sbBar = ['new', 'import', 'selExpand', 'range'];
   else S.sbBar = S.sbBar.map(k => (k === 'create' ? 'new' : k)); // 旧默认值键名写错，导致底栏没有「新建正则」
   if (!Array.isArray(S.toolExternal)) S.toolExternal = ['beauty', 'filter', 'direction', 'viewSettings'];
-  if (!S.qview || typeof S.qview !== 'object') S.qview = { filter: true, dir: true, gear: true };
+  if (!S.qview || typeof S.qview !== 'object') S.qview = { filter: true, statusFilter: true, dir: true, gear: true };
   if (!Array.isArray(S.presets)) S.presets = [];
   if (typeof S.activePreset !== 'string') S.activePreset = '';
   const save = () => jset(K.st, S);
@@ -1607,7 +1607,7 @@
     const sw = h('div', { class: 'rxmgr-sws' }, [cin, ...COLORS.map(c => h('button', { class: 'rxmgr-swc', style: `background:${c}`, onclick: () => { color = c; cin.value = c; upd(); } }))]);
     nm.addEventListener('input', upd);
     modal(f ? '编辑分组' : '新建分组', [prev, lbl('分组名称'), nm, lbl('图标（可搜索，下滑加载更多）'), ...pk.nodes, customIcon, lbl('颜色'), sw], [
-      f && { text: '删除分组…', cls: 'dng', fn: () => { dlgDelFolder(fid); } },
+      f && fid !== DEFAULT_GROUP_ID && { text: '删除分组…', cls: 'dng', fn: () => { dlgDelFolder(fid); } },
       { text: '取消' },
       {
         text: f ? '保存' : '创建', cls: 'pri', fn: () => {
@@ -1626,6 +1626,7 @@
     upd();
   }
   function dlgDelFolder(fid) {
+    if (fid === DEFAULT_GROUP_ID) { toast('默认分组不可删除', true); return; }
     const f = locate(trees, fid)?.node; if (!f) return;
     let mode = 'keep';
     modal(`删除分组「${f.name}」`, [
@@ -2186,7 +2187,7 @@
     softIn([t]);
     button.classList.add('on');
   }
-  function rowTools(id, first, last, edit, del) {
+  function rowTools(id, first, last, edit, del, noDel = false) {
     const out = [], more = [];
     if (!moveLock) {
       if (pinned('arrows')) {
@@ -2195,7 +2196,7 @@
       } else more.push(['上移', 'fa-arrow-up', () => shift(id, -1), '', first], ['下移', 'fa-arrow-down', () => shift(id, 1), '', last]);
     }
     if (pinned('edit')) out.push(h('button', { class: 'rxmgr-ar2', title: '编辑', onclick: edit }, penI())); else more.push(['编辑', 'fa-pen', edit]);
-    if (pinned('del')) out.push(h('button', { class: 'rxmgr-ar2 dng', title: '删除', onclick: del }, trashI())); else more.push(['删除', 'fa-trash', del, 'dng']);
+    if (pinned('del')) out.push(h('button', { class: 'rxmgr-ar2 dng', title: '删除', disabled: noDel, onclick: del }, trashI())); else more.push(['删除', 'fa-trash', del, 'dng', noDel]);
     if (more.length) { trayItems.set(id, more); out.push(h('button', { class: 'rxmgr-ar2 rxmgr-more' + (menuId === id ? ' on' : ''), title: '更多', onclick: e => toggleTray(id, e.currentTarget) }, '⋯')); }
     else trayItems.delete(id);
     return out;
@@ -2331,8 +2332,7 @@
             h('input', { type: 'checkbox', class: 'rxmgr-ck', checked: f.scripts.length ? selectedCount === f.scripts.length : sel.has(f.id), indeterminate: selectedCount > 0 && selectedCount < f.scripts.length, onchange: e => { (f.scripts.length ? f.scripts.map(x => x.id) : [f.id]).forEach(id => e.target.checked ? sel.add(id) : sel.delete(id)); refreshSel(); } }),
             h('button', { class: 'rxmgr-chev', onclick: tg, 'aria-label': open ? '收起' : '展开' }, folderChevron(open)),
             h('div', { class: 'rxmgr-nm', onclick: tg }, [h('div', { class: 'n' }, [fIcon(f), ' ', ...hlNodes(f.name || '', q)]), h('div', { class: 'rxmgr-meta' }, `${f.scripts.length} 条正则`)]),
-            ...rowTools(f.id, i === 0, i === vt.length - 1, () => dlgFolder(f.id), () => dlgDelFolder(f.id)),
-            S.qDel ? h('button', { class: 'rxmgr-qic', style: 'color:#e74c3c;margin-right:2px', title: '删除分组', onclick: async e => { e.stopPropagation(); stage(t => { const l = locate(t, n.id); if (!l) return false; if (n.id === DEFAULT_GROUP_ID) { toast('默认分组不可删除', true); return false; } l.list.splice(l.idx, 1); if (l.node.scripts?.length) { const def = t.find(x => x.id === DEFAULT_GROUP_ID); if (def) def.scripts.push(...l.node.scripts); } return '已删除分组并同步'; }); } }, svgI('M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3')) : null,
+            ...rowTools(f.id, i === 0, i === vt.length - 1, () => dlgFolder(f.id), () => dlgDelFolder(f.id), f.id === DEFAULT_GROUP_ID),
             h('input', { type: 'checkbox', class: 'rxmgr-sw', title: '分组总开关（含非显示项时仅暂存）', checked: f.scripts.length ? f.scripts.some(x => !!x.enabled) : f.enabled !== false, onchange: e => toggleFolderSwitch(f.id, e.target.checked) }),
             h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }),
           ]);
@@ -3105,14 +3105,14 @@
     hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
   const qPinned = k => !!S.qpinAll || (k === 'del' ? !!S.qDel : k === 'arrows' ? !!S.qarrows : k === 'edit' ? !!S.qedit : false);
-  function qRowActs(id, first, last, editFn, delFn, lockMove = false) {
+  function qRowActs(id, first, last, editFn, delFn, lockMove = false, noDel = false) {
     const btns = [];
     if (qPinned('arrows') && !lockMove) {
       btns.push(h('button', { type: 'button', class: 'rxmgr-ar2', title: '上移', disabled: first, onclick: e => { e.stopPropagation(); shift(id, -1); } }, h('i', { class: 'fa-solid fa-arrow-up' })));
       btns.push(h('button', { type: 'button', class: 'rxmgr-ar2', title: '下移', disabled: last, onclick: e => { e.stopPropagation(); shift(id, 1); } }, h('i', { class: 'fa-solid fa-arrow-down' })));
     }
     if (qPinned('edit')) btns.push(h('button', { type: 'button', class: 'rxmgr-ar2', title: '编辑', onclick: e => { e.stopPropagation(); editFn(); } }, penI()));
-    if (qPinned('del')) btns.push(h('button', { type: 'button', class: 'rxmgr-ar2 dng', title: '删除', onclick: e => { e.stopPropagation(); delFn(); } }, trashI()));
+    if (qPinned('del')) btns.push(h('button', { type: 'button', class: 'rxmgr-ar2 dng', title: '删除', disabled: noDel, onclick: e => { e.stopPropagation(); delFn(); } }, trashI()));
     return btns.length ? h('span', { class: 'rxmgr-qacts' }, btns) : null;
   }
   function qRow(s, sub, first = false, last = false, lockMove = false) {
@@ -3707,7 +3707,7 @@
       jobs.push(() => { const fr = h('div', { class: 'rxmgr-row fd', 'data-id': n.id, style: okColor(n.color) ? `--rxmgr-row-accent:${n.color}` : '' }, [
         h('button', { class: 'rxmgr-chev', onclick: tg }, folderChevron(isOpen)),
         h('div', { class: 'rxmgr-nm', onclick: tg }, h('div', { class: 'n' }, [fIcon(n), ' ', ...hlNodes(n.name || '', qq2), `（${n.scripts.length}）`])),
-        qRowActs(n.id, nFirst, nLast, () => dlgFolder(n.id), () => dlgDelFolder(n.id), lockMove),
+        qRowActs(n.id, nFirst, nLast, () => dlgFolder(n.id), () => dlgDelFolder(n.id), lockMove, n.id === DEFAULT_GROUP_ID),
         h('input', { type: 'checkbox', class: 'rxmgr-sw', title: '分组总开关（含非显示项时仅暂存）', checked: n.scripts.length ? n.scripts.some(x => !!x.enabled) : n.enabled !== false, onchange: e => toggleFolderSwitch(n.id, e.target.checked) }),
         h('span', { class: 'rxmgr-folder-arc-layer', 'aria-hidden': 'true' }),
       ]);
