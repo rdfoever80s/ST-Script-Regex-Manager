@@ -617,7 +617,23 @@
       toast(`预设/角色已切换，已放弃 ${skippedSw} 项过期暂存开关`, true, 3600);
     }
   }
-  const rawRegexFingerprint = arr => Array.isArray(arr) ? arr.length + '|' + arr.map(r => (r?.id || '') + ':' + (r?.disabled !== undefined ? (r.disabled ? 0 : 1) : (r?.enabled ? 1 : 0))).join(',') : '';
+  const _fpHash = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
+  const rawRegexFingerprint = arr => {
+    if (!Array.isArray(arr)) return '';
+    return arr.length + '|' + arr.map(r => {
+      if (!r || typeof r !== 'object') return '';
+      const en = r.disabled !== undefined ? (r.disabled ? 0 : 1) : (r.enabled ? 1 : 0);
+      const name = r.script_name ?? r.scriptName ?? '';
+      const find = r.find_regex ?? r.findRegex ?? '';
+      const rep = r.replace_string ?? r.replaceString ?? '';
+      const trim = Array.isArray(r.trim_strings) ? r.trim_strings.join('\n') : Array.isArray(r.trimStrings) ? r.trimStrings.join('\n') : '';
+      const src = r.source ? `${+!!r.source.user_input}${+!!r.source.ai_output}${+!!r.source.slash_command}${+!!r.source.world_info}${+!!r.source.reasoning}` : (Array.isArray(r.placement) ? r.placement.slice().sort().join('.') : '');
+      const dst = r.destination ? `${+!!r.destination.display}${+!!r.destination.prompt}` : `${+!!r.markdownOnly}${+!!r.promptOnly}`;
+      const roe = +(r.run_on_edit ?? r.runOnEdit ?? 0);
+      const dep = `${r.min_depth ?? r.minDepth ?? ''}/${r.max_depth ?? r.maxDepth ?? ''}/${r._substituteRegex ?? r.substituteRegex ?? 0}`;
+      return `${r.id || ''}:${en}:${_fpHash(`${name}\x1f${find}\x1f${rep}\x1f${trim}\x1f${src}\x1f${dst}\x1f${roe}\x1f${dep}`)}`;
+    }).join(',');
+  };
   const fastRawRegexFingerprint = (sc = S.scope) => {
     try {
       if (!sc || sc === 'global') {
@@ -915,9 +931,10 @@
         else folders.push(n);
       } else loose.push(n);
     }
-    if (!def) def = { type: 'folder', id: DEFAULT_GROUP_ID, name: DEFAULT_GROUP_NAME, enabled: true, scripts: loose };
-    else { def.name = def.name || DEFAULT_GROUP_NAME; def.scripts = [...(Array.isArray(def.scripts) ? def.scripts : []), ...loose]; }
-    return [...folders, def];
+    if (!def) def = { type: 'folder', id: DEFAULT_GROUP_ID, name: DEFAULT_GROUP_NAME, enabled: true, scripts: [] };
+    else def.name = def.name || DEFAULT_GROUP_NAME;
+    // 未归组的游离正则保留在根部（与酒馆原生 / 柏宝箱分组完全一致），不再擅自塞进「默认分组」
+    return [...loose, ...folders, def];
   }
   const hasBaiBai = () => {
     try {
@@ -987,8 +1004,9 @@
             nextGroups.push({ ...old, id: n.id, name: n.name, order: gOrder++, collapsed: old.collapsed !== undefined ? old.collapsed : !S.open[n.id] });
             (n.scripts || []).forEach((s, idx) => { nextScripts[s.id] = { ...(prevScripts[s.id] || {}), groupId: n.id, order: idx }; });
           }
-        } else {
-          nextScripts[n.id] = { ...(prevScripts[n.id] || {}), groupId: DEFAULT_GROUP_ID, order: Object.keys(nextScripts).length };
+        } else if (prevScripts[n.id]) {
+          // 保留原柏宝箱记录；未归组的游离正则不强制归入默认分组
+          nextScripts[n.id] = { ...prevScripts[n.id] };
         }
       }
       // 防止已删分组的残留脚本引用继续指向不存在的 groupId
@@ -3077,19 +3095,48 @@
     }
     if (el.toolScroll) rxUpdateFade(el.toolScroll);
     el.sb?.querySelectorAll('.rxmgr-sbbox').forEach(rxUpdateFade);
-    if (_sameScope && !dirtyInfo.count && !dirtyInfo.folderChanged) {
+    if (_sameScope) {
       const _scSnap = S.scope, _owSnap = _ow;
-      P.requestAnimationFrame(() => setTimeout(() => {
-        if (!el.root.classList.contains('on') || dragging || dirtyInfo.count || dirtyInfo.folderChanged) return;
+      const _checkNativeSync = () => {
+        if (!el.root.classList.contains('on') || dragging) return;
         if (S.scope !== _scSnap || ownerKey(S.scope) !== _owSnap) return;
         const _rawSig = fastRawRegexFingerprint(_scSnap);
         const _bbSig = baiBaiBucketSig(_scSnap, _owSnap);
-        if (_rawSig !== baseRawSig || _bbSig !== baseBbSig) {
-          load();
-          renderTabs();
-          render();
+        if (!dirtyInfo.count && !dirtyInfo.folderChanged) {
+          if (_rawSig !== baseRawSig || _bbSig !== baseBbSig) {
+            load();
+            renderTabs();
+            render();
+          }
+          return;
         }
-      }, 80));
+        // 即使当前有待保存项，若酒馆原生中对应条目已与草稿完全一致（如原生新建/修改过），自动同步基准避免误报「待保存」
+        if (_rawSig !== baseRawSig) {
+          try {
+            const fresh = getTavernRegexes(scopeOpt(_scSnap));
+            if (Array.isArray(fresh)) {
+              const freshMap = new Map(fresh.map(x => [x.id, cloneRegex(x)]));
+              let reconciled = false;
+              for (const id of Array.from(dirtyInfo.dirtyIds)) {
+                const fr = freshMap.get(id);
+                const loc = treeIndex.get(id);
+                if (fr && loc && !loc.isFolder && rxEq(loc.node, fr)) {
+                  baseMap.set(id, cloneRegex(fr));
+                  if (!baseOrder.includes(id)) baseOrder.push(id);
+                  reconciled = true;
+                }
+              }
+              if (reconciled) {
+                baseRawSig = _rawSig;
+                syncDirtyUI();
+                mainDomValid = false; quickDomValid = false;
+                render();
+              }
+            }
+          } catch {}
+        }
+      };
+      P.requestAnimationFrame(() => setTimeout(_checkNativeSync, 80));
     }
   };
   const close = () => {
