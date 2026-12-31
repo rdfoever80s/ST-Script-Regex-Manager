@@ -3430,7 +3430,7 @@
         ...(folder ? [h('i', { class: 'fa-solid fa-folder scrmgr-pv-folder-icon' })] : []),
         h('span', { class: 'scrmgr-pv-nm' }, name),
         ...[[pins.arrows, 'fa-arrow-up'], [pins.arrows, 'fa-arrow-down'], [pins.edit, 'fa-pen'], [pins.del, 'fa-trash'], [!(pins.arrows && pins.edit && pins.del), '⋯']].filter(x => x[0]).map(x => h('span', { class: 'scrmgr-pv-b' }, x[1].startsWith('fa-') ? h('i', { class: 'fa-solid ' + x[1] }) : x[1])),
-        ctl.value === 'capsule' ? h('span', { class: 'scrmgr-pv-sw' + (on ? ' on' : '') }) : ctl.value === 'inherit_capsule' ? h('input', { type: 'checkbox', checked: on, disabled: true }) : h('input', { type: 'checkbox', checked: on, disabled: true, style: 'appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px' }),
+        ctl.value === 'capsule' ? h('span', { class: 'scrmgr-pv-sw is-round' + (on ? ' on' : ''), style: 'border-radius:9px!important' }) : ctl.value === 'inherit_capsule' ? h('span', { class: 'scrmgr-pv-sw' + (on ? ' on' : '') }) : h('input', { type: 'checkbox', checked: on, disabled: true, style: 'appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px' }),
         ...(folder ? [h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' })] : []),
       ]);
       const root = P.getComputedStyle(D.documentElement), body = P.getComputedStyle(D.body);
@@ -4039,6 +4039,15 @@
 :is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw:checked{background:var(--scrmgr-acc)!important;border-color:var(--scrmgr-acc)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw:checked::after{left:21px!important;background:var(--scrmgr-knob)!important;opacity:1!important;box-shadow:0 1px 3px rgba(0,0,0,.35)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw:disabled{opacity:.45!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule] input.scrmgr-sw{-webkit-appearance:none!important;appearance:none!important;width:46px!important;height:26px!important;min-width:46px!important;border-radius:var(--scrmgr-ctl-radius,2px);border:1px solid var(--SmartThemeBorderColor,var(--scrmgr-line));background:color-mix(in srgb,var(--SmartThemeBodyColor,var(--scrmgr-fg)) 18%,transparent);position:relative!important;padding:0!important;box-shadow:none;outline:0;transition:background-color .14s ease,border-color .14s ease}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule] input.scrmgr-sw::before{content:none!important;display:none!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule] input.scrmgr-sw::after{content:''!important;position:absolute!important;top:3px!important;left:3px!important;right:auto!important;bottom:auto!important;width:18px!important;height:18px!important;border-radius:50%;background:var(--SmartThemeBodyColor,var(--scrmgr-fg));opacity:.75;border:0;box-shadow:none;transform:none;display:block!important;transition:.15s}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule] input.scrmgr-sw:checked{background:var(--SmartThemeQuoteColor,var(--scrmgr-acc));border-color:var(--SmartThemeQuoteColor,var(--scrmgr-acc))}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule] input.scrmgr-sw:checked::after{left:23px!important;background:var(--scrmgr-knob,#121215);opacity:1}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule] input.scrmgr-sw:disabled{opacity:.45!important}
+#scrmgr-quick[data-ctl=inherit_capsule] .scrmgr-qwin input.scrmgr-sw{width:34px!important;height:19px!important;min-width:34px!important;min-height:0!important}
+#scrmgr-quick[data-ctl=inherit_capsule] .scrmgr-qwin input.scrmgr-sw::after{top:2px!important;left:2px!important;width:13px!important;height:13px!important}
+#scrmgr-quick[data-ctl=inherit_capsule] .scrmgr-qwin input.scrmgr-sw:checked::after{left:17px!important}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-ar2 i,:is(#scrmgr-root,#scrmgr-quick) .scrmgr-i i,:is(#scrmgr-root,#scrmgr-quick) .scrmgr-chev i{color:var(--scrmgr-fg)!important}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-ar2.dng i{color:#e5645f!important}
 .scrmgr-row.off .scrmgr-nm .n{opacity:.45}
@@ -4317,7 +4326,7 @@
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-pv.folder-arc-on .scrmgr-pv-row.fd>.scrmgr-folder-arc-layer{display:block!important}
 /* 文件夹开关跟随选色 */
 :is(#scrmgr-root,#scrmgr-quick)[data-sw-color=on][data-ctl] .scrmgr-row.fd input.scrmgr-sw:checked{accent-color:var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)));background:var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)))!important;border-color:var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)))!important}
-:is(#scrmgr-root,#scrmgr-quick)[data-sw-color=on]:is([data-ctl=native],[data-ctl=inherit_capsule]) .scrmgr-row.fd input.scrmgr-sw:checked{background:transparent!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-sw-color=on][data-ctl=native] .scrmgr-row.fd input.scrmgr-sw:checked{background:transparent!important}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-pv.sw-color .scrmgr-pv-row.fd .scrmgr-pv-sw.on{background:var(--p-row-accent,var(--pacc))}
 /* 扩散高光 · 反射来源（默认 = 不加任何覆盖） */
 :is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.scrmgr-win,.scrmgr-box,.scrmgr-row,.scrmgr-b,.scrmgr-tab,.scrmgr-qic,.scrmgr-ar2)::after,:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.scrmgr-win,.scrmgr-box,.scrmgr-row,.scrmgr-b,.scrmgr-tab,.scrmgr-qic,.scrmgr-ar2)::before{--scrmgr-acc:#fff;--scrmgr-fg:#fff;--scrmgr-glass-tint:#fff;--scrmgr-row-accent:#fff}

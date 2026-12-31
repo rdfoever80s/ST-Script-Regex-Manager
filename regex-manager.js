@@ -4090,6 +4090,15 @@
 :is(#rxmgr-root,#rxmgr-quick)[data-ctl=capsule] input.rxmgr-sw:checked{background:var(--rxmgr-acc)!important;border-color:var(--rxmgr-acc)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-ctl=capsule] input.rxmgr-sw:checked::after{left:21px!important;background:var(--rxmgr-knob)!important;opacity:1!important;box-shadow:0 1px 3px rgba(0,0,0,.35)!important}
 :is(#rxmgr-root,#rxmgr-quick)[data-ctl=capsule] input.rxmgr-sw:disabled{opacity:.45!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-ctl=inherit_capsule] input.rxmgr-sw{-webkit-appearance:none!important;appearance:none!important;width:46px!important;height:26px!important;min-width:46px!important;border-radius:var(--rxmgr-ctl-radius,2px);border:1px solid var(--SmartThemeBorderColor,var(--rxmgr-line));background:color-mix(in srgb,var(--SmartThemeBodyColor,var(--rxmgr-fg)) 18%,transparent);position:relative!important;padding:0!important;box-shadow:none;outline:0;transition:background-color .14s ease,border-color .14s ease}
+:is(#rxmgr-root,#rxmgr-quick)[data-ctl=inherit_capsule] input.rxmgr-sw::before{content:none!important;display:none!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-ctl=inherit_capsule] input.rxmgr-sw::after{content:''!important;position:absolute!important;top:3px!important;left:3px!important;right:auto!important;bottom:auto!important;width:18px!important;height:18px!important;border-radius:50%;background:var(--SmartThemeBodyColor,var(--rxmgr-fg));opacity:.75;border:0;box-shadow:none;transform:none;display:block!important;transition:.15s}
+:is(#rxmgr-root,#rxmgr-quick)[data-ctl=inherit_capsule] input.rxmgr-sw:checked{background:var(--SmartThemeQuoteColor,var(--rxmgr-acc));border-color:var(--SmartThemeQuoteColor,var(--rxmgr-acc))}
+:is(#rxmgr-root,#rxmgr-quick)[data-ctl=inherit_capsule] input.rxmgr-sw:checked::after{left:23px!important;background:var(--rxmgr-knob,#121215);opacity:1}
+:is(#rxmgr-root,#rxmgr-quick)[data-ctl=inherit_capsule] input.rxmgr-sw:disabled{opacity:.45!important}
+#rxmgr-quick[data-ctl=inherit_capsule] .rxmgr-qwin input.rxmgr-sw{width:34px!important;height:19px!important;min-width:34px!important;min-height:0!important}
+#rxmgr-quick[data-ctl=inherit_capsule] .rxmgr-qwin input.rxmgr-sw::after{top:2px!important;left:2px!important;width:13px!important;height:13px!important}
+#rxmgr-quick[data-ctl=inherit_capsule] .rxmgr-qwin input.rxmgr-sw:checked::after{left:17px!important}
 :is(#rxmgr-root,#rxmgr-quick) .rxmgr-ar2 i,:is(#rxmgr-root,#rxmgr-quick) .rxmgr-i i,:is(#rxmgr-root,#rxmgr-quick) .rxmgr-chev i{color:var(--rxmgr-fg)!important}
 :is(#rxmgr-root,#rxmgr-quick) .rxmgr-ar2.dng i{color:#e5645f!important}
 .rxmgr-row.off .rxmgr-nm .n{opacity:.45}
@@ -4367,7 +4376,7 @@
 :is(#rxmgr-root,#rxmgr-quick) .rxmgr-pv.folder-arc-on .rxmgr-pv-row.fd>.rxmgr-folder-arc-layer{display:block!important}
 /* 文件夹开关跟随选色 */
 :is(#rxmgr-root,#rxmgr-quick)[data-sw-color=on][data-ctl] .rxmgr-row.fd input.rxmgr-sw:checked{accent-color:var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)));background:var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)))!important;border-color:var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)))!important}
-:is(#rxmgr-root,#rxmgr-quick)[data-sw-color=on]:is([data-ctl=native],[data-ctl=inherit_capsule]) .rxmgr-row.fd input.rxmgr-sw:checked{background:transparent!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-sw-color=on][data-ctl=native] .rxmgr-row.fd input.rxmgr-sw:checked{background:transparent!important}
 :is(#rxmgr-root,#rxmgr-quick) .rxmgr-pv.sw-color .rxmgr-pv-row.fd .rxmgr-pv-sw.on{background:var(--p-row-accent,var(--pacc))}
 /* 扩散高光 · 反射来源（默认 = 不加任何覆盖） */
 :is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.rxmgr-win,.rxmgr-box,.rxmgr-row,.rxmgr-b,.rxmgr-tab,.rxmgr-qic,.rxmgr-ar2)::after,:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.rxmgr-win,.rxmgr-box,.rxmgr-row,.rxmgr-b,.rxmgr-tab,.rxmgr-qic,.rxmgr-ar2)::before{--rxmgr-acc:#fff;--rxmgr-fg:#fff;--rxmgr-glass-tint:#fff;--rxmgr-row-accent:#fff}
