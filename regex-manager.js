@@ -483,17 +483,77 @@
     _chatReloadTimer = setTimeout(run, 240);
     return true;
   }
+  function _pulseNativeRegexContainers(reason = '') {
+    const pulsed = [];
+    try {
+      const doc = P?.document || D || document;
+      const ids = ['saved_regex_scripts', 'saved_preset_scripts', 'saved_scoped_scripts'];
+      for (const cid of ids) {
+        const box = doc.getElementById(cid);
+        if (!box) continue;
+        // 通过无副作用的 comment 节点触发原生正则列表上的 MutationObserver（柏宝箱/酒馆盒子依赖列表 DOM 变动重绘分组）
+        const marker = doc.createComment(`rxmgr-sync:${reason || 'update'}`);
+        box.appendChild(marker);
+        marker.remove();
+        pulsed.push(cid);
+      }
+    } catch {}
+    return pulsed;
+  }
+  function _tryCallNativeRegexRefresh() {
+    const called = [];
+    try {
+      const ctx = _getStCtx();
+      const hosts = [ctx, P, window].filter(Boolean);
+      const regexFns = ['loadRegexScripts', 'reloadRegexScripts', 'renderRegexScripts'];
+      for (const fn of regexFns) {
+        for (const hostObj of hosts) {
+          if (typeof hostObj?.[fn] === 'function') {
+            try { hostObj[fn](); called.push(fn); } catch {}
+            break;
+          }
+        }
+        if (called.length) break;
+      }
+      // 若柏宝箱挂了全局刷新接口，也顺手调用（无则安全跳过）
+      const bbHosts = [P?.baiBaiToolkit, window?.baiBaiToolkit, P?.BaiBaiToolkit, window?.BaiBaiToolkit].filter(Boolean);
+      const bbFns = ['refreshRegexGroups', 'applyRegexGroups', 'renderRegexGroups', 'refreshRegexList', 'reloadRegexGroups'];
+      for (const bh of bbHosts) {
+        for (const fn of bbFns) {
+          if (typeof bh?.[fn] === 'function') {
+            try { bh[fn](); called.push('bb.' + fn); } catch {}
+          }
+        }
+      }
+    } catch {}
+    return called;
+  }
+  let _nativePulseTimer = 0;
   function notifyNativeRegexPanel(reason = '') {
     if (!nativeRegexDirty) return false;
     if (isGen()) return false;
     try {
       const ctx = _getStCtx();
       const es = ctx?.eventSource;
-      const ev = ctx?.eventTypes?.SETTINGS_UPDATED || ctx?.event_types?.SETTINGS_UPDATED;
-      const hasReload = typeof ctx?.reloadCurrentChat === 'function';
-      if (es?.emit && ev) es.emit(ev);
+      const evTypes = ctx?.eventTypes || ctx?.event_types || {};
+      const ev = evTypes.SETTINGS_UPDATED;
+      const hasEmit = !!(es?.emit && ev);
+      if (hasEmit) es.emit(ev);
+      if (es?.emit && evTypes.REGEX_SCRIPTS_UPDATED) {
+        try { es.emit(evTypes.REGEX_SCRIPTS_UPDATED); } catch {}
+      }
+      const called = _tryCallNativeRegexRefresh();
+      const pulsed = _pulseNativeRegexContainers(reason);
+      // 延迟 250ms 再触发一次轻量 DOM 脉冲，确保 settings.json flush / 柏宝箱内部节流结束后也完成视觉重绘
+      if (_nativePulseTimer) clearTimeout(_nativePulseTimer);
+      _nativePulseTimer = setTimeout(() => {
+        _nativePulseTimer = 0;
+        if (isGen()) return;
+        _tryCallNativeRegexRefresh();
+        _pulseNativeRegexContainers(reason + ':delayed');
+      }, 250);
       nativeRegexDirty = false;
-      rxLog('INFO', `已通知酒馆刷新设置/柏宝箱面板 (${reason || 'SETTINGS_UPDATED'})`, { hasReload, hasEmit: !!(es?.emit && ev) });
+      rxLog('INFO', `已通知酒馆刷新原生正则与柏宝箱 (${reason || 'SETTINGS_UPDATED'})`, { hasEmit, called, pulsed });
       return true;
     } catch (e) {
       rxLog('WARN', '通知酒馆刷新面板失败', String(e?.message || e));

@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.55`
+当前版本：`v3.5.56`
 
 ## 核心特性
 
@@ -67,6 +67,13 @@ ST-Script-Regex-Manager/
 - **排查同步异常**：无需打开浏览器控制台，直接打开 `正则管理器 → 偏好 → 查看内置日志`，点击「复制全部」即可获取柏宝箱读取桶键、写入前后组数、校验状态（`verified`）及生成保护队列记录。
 
 ## 更新日志
+
+### v3.5.56
+- **彻底修复柏宝箱 / 酒馆原生正则面板在分组变更后不自动视觉同步的问题（`regex-manager.js`）**：此前 `notifyNativeRegexPanel()` 仅派发 `SETTINGS_UPDATED`，不会触发原生正则列表的 DOM 重绘或柏宝箱 `MutationObserver`。现升级为三层非破坏式刷新：
+  1. 派发 `SETTINGS_UPDATED`（及若存在的 `REGEX_SCRIPTS_UPDATED`）；
+  2. 若全局暴露了原生正则列表刷新函数或柏宝箱刷新接口，自动安全调用；
+  3. 对 `#saved_regex_scripts` / `#saved_preset_scripts` / `#saved_scoped_scripts` 发送无副作用 comment 节点 `childList` 脉冲（并在 `250ms` 后补发一次），立即唤醒柏宝箱 / 盒子重新按最新分组排版，无需再去原生新建/导入正则或重启酒馆。
+- 未改动任何主题、配色、透明度或胶囊样式。
 
 ### v3.5.55
 - **修复「继承胶囊」开关圆点与轨道错位**：为 `[data-ctl=inherit_capsule]` 的滑块轨道锁定 `box-sizing: border-box`、`max-height` 与 `margin: 0`，并将圆点改为 `top: 50% !important; transform: translateY(-50%) !important;` 垂直居中及锁定 `border-radius: 50% !important`，防止被酒馆主题的 `transform` 偏移到顶部居中。未改动任何主题配色、透明度或无关样式。
