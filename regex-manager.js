@@ -223,6 +223,7 @@
   }, jget(K.st, {}));
   if (!['follow', 'device', 'light', 'dark'].includes(S.theme)) S.theme = 'follow';
   if (!['inherit', 'classic', 'frosted', 'liquid'].includes(S.material)) S.material = 'frosted';
+  if (!['native', 'capsule', 'inherit_capsule'].includes(S.ctl)) S.ctl = 'native';
   if (!['dock', 'pill', 'wide'].includes(S.sbStyle)) S.sbStyle = 'pill';
   S.sbFloat = S.sbStyle !== 'dock';
   S.glassOpacity = Math.max(10, Math.min(96, Number.isFinite(Number(S.glassOpacity)) ? Number(S.glassOpacity) : 82));
@@ -718,18 +719,6 @@
   };
   const folderSig = t => JSON.stringify(t.filter(n => n.type === 'folder').map(f => [f.id, f.name, f.icon || '', f.color || '', f.enabled !== false, f.scripts.map(x => x.id)]));
 
-  const rxSig = r => JSON.stringify([
-    r.id,
-    regexName(r),
-    !!r.enabled,
-    !!r.run_on_edit,
-    String(r.find_regex ?? ''),
-    trimToStr(r.trim_strings),
-    String(r.replace_string ?? ''),
-    !!r.source?.user_input, !!r.source?.ai_output, !!r.source?.slash_command, !!r.source?.world_info, !!r.source?.reasoning,
-    !!r.destination?.display, !!r.destination?.prompt,
-    r.min_depth ?? null, r.max_depth ?? null,
-  ]);
   // 逐字段比较（字符串引用相同时是 O(1)），比 JSON.stringify 整条正则快一个数量级；几百条带大段 HTML 的美化正则也不卡。
   const rxEq = (a, b) => {
     if (a === b) return true;
@@ -916,12 +905,6 @@
 
   const DEFAULT_GROUP_ID = '__ungrouped';
   const DEFAULT_GROUP_NAME = '默认分组';
-  function hasBaiBaiGroups() {
-    try {
-      const bb = P.SillyTavern?.getContext?.()?.extensionSettings?.baiBaiToolkit;
-      return !!(bb && typeof bb === 'object');
-    } catch { return false; }
-  }
   function ensureDefaultGroup(list) {
     const folders = [], loose = [];
     let def = null;
@@ -1462,7 +1445,7 @@
       baseFoldersSig = folderSig(trees);
       if (wr?.reason === 'written') notifyNativeRegexPanel('save_folder');
       syncDirtyUI();
-      return toast(hasBaiBaiGroups() && S.syncBaiBai !== false ? '已保存分组排版并同步到柏宝箱' : '已保存本地分组排版');
+      return toast(hasBaiBai() && S.syncBaiBai !== false ? '已保存分组排版并同步到柏宝箱' : '已保存本地分组排版');
     }
     if (!forceNoConfirm && S.confirmSave !== false) {
       const hasDanger = [...d.added, ...d.modified, ...d.deleted].some(r => !isDisplayOnly(r));
@@ -2846,7 +2829,7 @@
   function dlgAppearance() {
     const theme = h('select', { class: 'rxmgr-sel' }, [['follow', '跟随酒馆主题'], ['device', '跟随设备日夜间模式'], ['light', '独立浅色'], ['dark', '独立深色']].map(([v, t]) => h('option', { value: v }, t))); theme.value = S.theme;
     const mat = h('select', { class: 'rxmgr-sel' }, [['inherit', '跟随酒馆（继承当前主题）'], ['classic', '经典平铺'], ['frosted', '磨砂玻璃'], ['liquid', '液态玻璃']].map(([v, t]) => h('option', { value: v }, t))); mat.value = S.material;
-    const ctl = h('select', { class: 'rxmgr-sel' }, [['native', '原生控件'], ['capsule', '胶囊控件']].map(([v, t]) => h('option', { value: v }, t))); ctl.value = S.ctl;
+    const ctl = h('select', { class: 'rxmgr-sel' }, [['native', '原生控件'], ['capsule', '胶囊控件'], ['inherit_capsule', '继承胶囊（跟随主题）']].map(([v, t]) => h('option', { value: v }, t))); ctl.value = S.ctl;
     const sbStyle = h('select', { class: 'rxmgr-sel' }, [['dock', '贴底'], ['pill', '悬浮胶囊'], ['wide', '宽版方角']].map(([v, t]) => h('option', { value: v }, t))); sbStyle.value = S.sbStyle;
     const opOut = h('output', { class: 'rxmgr-fl-out' }, S.glassOpacity + '%');
     const opIn = h('input', { type: 'range', min: 10, max: 96, step: 1, value: S.glassOpacity, oninput: () => { opOut.textContent = opIn.value + '%'; } });
@@ -4384,7 +4367,7 @@
 :is(#rxmgr-root,#rxmgr-quick) .rxmgr-pv.folder-arc-on .rxmgr-pv-row.fd>.rxmgr-folder-arc-layer{display:block!important}
 /* 文件夹开关跟随选色 */
 :is(#rxmgr-root,#rxmgr-quick)[data-sw-color=on][data-ctl] .rxmgr-row.fd input.rxmgr-sw:checked{accent-color:var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)));background:var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)))!important;border-color:var(--rxmgr-row-accent,var(--p-row-accent,var(--rxmgr-acc)))!important}
-:is(#rxmgr-root,#rxmgr-quick)[data-sw-color=on][data-ctl=native] .rxmgr-row.fd input.rxmgr-sw:checked{background:transparent!important}
+:is(#rxmgr-root,#rxmgr-quick)[data-sw-color=on]:is([data-ctl=native],[data-ctl=inherit_capsule]) .rxmgr-row.fd input.rxmgr-sw:checked{background:transparent!important}
 :is(#rxmgr-root,#rxmgr-quick) .rxmgr-pv.sw-color .rxmgr-pv-row.fd .rxmgr-pv-sw.on{background:var(--p-row-accent,var(--pacc))}
 /* 扩散高光 · 反射来源（默认 = 不加任何覆盖） */
 :is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.rxmgr-win,.rxmgr-box,.rxmgr-row,.rxmgr-b,.rxmgr-tab,.rxmgr-qic,.rxmgr-ar2)::after,:is(#rxmgr-root,#rxmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.rxmgr-win,.rxmgr-box,.rxmgr-row,.rxmgr-b,.rxmgr-tab,.rxmgr-qic,.rxmgr-ar2)::before{--rxmgr-acc:#fff;--rxmgr-fg:#fff;--rxmgr-glass-tint:#fff;--rxmgr-row-accent:#fff}

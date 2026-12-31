@@ -32,6 +32,7 @@
   const S = Object.assign({ scope: 'global', theme: 'follow', material: 'frosted', glassOpacity: 82, glassBlur: 14, ctl: 'native', open: {}, tools: false }, jget(K.st, {}));
   if (!['follow', 'device', 'light', 'dark'].includes(S.theme)) S.theme = 'follow';
   if (!['inherit', 'classic', 'frosted', 'liquid'].includes(S.material)) S.material = 'frosted';
+  if (!['native', 'capsule', 'inherit_capsule'].includes(S.ctl)) S.ctl = 'native';
   if (!['idb', 'server'].includes(S.indexStore)) S.indexStore = 'idb';
   const storedOpacity = Number(S.glassOpacity), storedBlur = Number(S.glassBlur);
   S.glassOpacity = Math.max(10, Math.min(96, Number.isFinite(storedOpacity) ? storedOpacity : 82));
@@ -2681,7 +2682,6 @@
     return t;
   }
   const ANIM = { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' };
-  const below = node => { const out = []; for (let n = node.nextElementSibling; n && out.length < 22; n = n.nextElementSibling) { out.push(n); if (n.getBoundingClientRect().top > P.innerHeight + 200) break; } return out; };
   function closeTrays() {
     el.list.querySelectorAll('.scrmgr-tray[data-tray]').forEach(t => t.remove());
     el.list.querySelectorAll('.scrmgr-more.on').forEach(b => b.classList.remove('on'));
@@ -3260,7 +3260,7 @@
     const opacityOut = h('output', { class: 'scrmgr-fl-out' }, opacity + '%'), blurOut = h('output', { class: 'scrmgr-fl-out' }, blur + 'px');
     const opacityIn = h('input', { type: 'range', min: 10, max: 96, step: 1, value: opacity, oninput: () => { opacity = Number(opacityIn.value); opacityOut.textContent = opacity + '%'; } });
     const blurIn = h('input', { type: 'range', min: 0, max: 24, step: 1, value: blur, oninput: () => { blur = Number(blurIn.value); blurOut.textContent = blur + 'px'; } });
-    const ctl = h('select', { class: 'scrmgr-sel' }, [h('option', { value: 'native' }, '原生控件'), h('option', { value: 'capsule' }, '胶囊控件')]); ctl.value = S.ctl;
+    const ctl = h('select', { class: 'scrmgr-sel' }, [h('option', { value: 'native' }, '原生控件'), h('option', { value: 'capsule' }, '胶囊控件'), h('option', { value: 'inherit_capsule' }, '继承胶囊（跟随主题）')]); ctl.value = S.ctl;
     const pins = { arrows: !!S.pin?.arrows, edit: !!S.pin?.edit, del: !!S.pin?.del };
     let borders = { ...S.borders };
     const borderChecks = {};
@@ -3430,7 +3430,7 @@
         ...(folder ? [h('i', { class: 'fa-solid fa-folder scrmgr-pv-folder-icon' })] : []),
         h('span', { class: 'scrmgr-pv-nm' }, name),
         ...[[pins.arrows, 'fa-arrow-up'], [pins.arrows, 'fa-arrow-down'], [pins.edit, 'fa-pen'], [pins.del, 'fa-trash'], [!(pins.arrows && pins.edit && pins.del), '⋯']].filter(x => x[0]).map(x => h('span', { class: 'scrmgr-pv-b' }, x[1].startsWith('fa-') ? h('i', { class: 'fa-solid ' + x[1] }) : x[1])),
-        ctl.value === 'capsule' ? h('span', { class: 'scrmgr-pv-sw' + (on ? ' on' : '') }) : h('input', { type: 'checkbox', checked: on, disabled: true }),
+        ctl.value === 'capsule' ? h('span', { class: 'scrmgr-pv-sw' + (on ? ' on' : '') }) : ctl.value === 'inherit_capsule' ? h('input', { type: 'checkbox', checked: on, disabled: true }) : h('input', { type: 'checkbox', checked: on, disabled: true, style: 'appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px' }),
         ...(folder ? [h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' })] : []),
       ]);
       const root = P.getComputedStyle(D.documentElement), body = P.getComputedStyle(D.body);
@@ -3564,7 +3564,7 @@
     curDark = dark; try { applyHl(); } catch {}
     try { quickConfigPreviewRefresh?.(); } catch {}
     if (el.theme) el.theme.textContent = '外观';
-    if (el.ctl) el.ctl.textContent = S.ctl === 'native' ? '原生控件' : '胶囊控件';
+    if (el.ctl) el.ctl.textContent = ({ native: '原生控件', capsule: '胶囊控件', inherit_capsule: '继承胶囊' })[S.ctl] || '原生控件';
     try {
       const _snap = getAppearanceSnapshot();
       const _sig = JSON.stringify(_snap);
@@ -4317,7 +4317,7 @@
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-pv.folder-arc-on .scrmgr-pv-row.fd>.scrmgr-folder-arc-layer{display:block!important}
 /* 文件夹开关跟随选色 */
 :is(#scrmgr-root,#scrmgr-quick)[data-sw-color=on][data-ctl] .scrmgr-row.fd input.scrmgr-sw:checked{accent-color:var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)));background:var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)))!important;border-color:var(--scrmgr-row-accent,var(--p-row-accent,var(--scrmgr-acc)))!important}
-:is(#scrmgr-root,#scrmgr-quick)[data-sw-color=on][data-ctl=native] .scrmgr-row.fd input.scrmgr-sw:checked{background:transparent!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-sw-color=on]:is([data-ctl=native],[data-ctl=inherit_capsule]) .scrmgr-row.fd input.scrmgr-sw:checked{background:transparent!important}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-pv.sw-color .scrmgr-pv-row.fd .scrmgr-pv-sw.on{background:var(--p-row-accent,var(--pacc))}
 /* 扩散高光 · 反射来源（默认 = 不加任何覆盖） */
 :is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.scrmgr-win,.scrmgr-box,.scrmgr-row,.scrmgr-b,.scrmgr-tab,.scrmgr-qic,.scrmgr-ar2)::after,:is(#scrmgr-root,#scrmgr-quick)[data-glass-edge=on][data-glass-edge-style=diffuse]:not([data-material=classic]):not([data-material=inherit])[data-diffuse-reflect=white] :is(.scrmgr-win,.scrmgr-box,.scrmgr-row,.scrmgr-b,.scrmgr-tab,.scrmgr-qic,.scrmgr-ar2)::before{--scrmgr-acc:#fff;--scrmgr-fg:#fff;--scrmgr-glass-tint:#fff;--scrmgr-row-accent:#fff}
@@ -5166,7 +5166,7 @@
   const sbx = searchBox('搜索名称…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 180 : 0); }, 'flex:1;min-width:120px');
   el.rangeBtn = btn('区间全选', toggleRangePick);
   el.theme = btn('外观', dlgAppearance);
-  el.ctl = btn('', () => { S.ctl = S.ctl === 'native' ? 'capsule' : 'native'; save(); applyTheme(); });
+  el.ctl = btn('', () => { S.ctl = ({ native: 'capsule', capsule: 'inherit_capsule', inherit_capsule: 'native' })[S.ctl] || 'native'; save(); applyTheme(); });
   el.sync = h('span', { class: 'scrmgr-sync' }, '');
   el.tabs = h('div', { class: 'scrmgr-tabs' }); el.list = h('div', { class: 'scrmgr-list' }); el.sb = h('div', { class: 'scrmgr-sb' });
   const TOOL_ACTIONS = [
