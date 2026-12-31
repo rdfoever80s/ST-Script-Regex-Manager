@@ -32,7 +32,7 @@
   const S = Object.assign({ scope: 'global', theme: 'follow', material: 'frosted', glassOpacity: 82, glassBlur: 14, ctl: 'native', open: {}, tools: false }, jget(K.st, {}));
   if (!['follow', 'device', 'light', 'dark'].includes(S.theme)) S.theme = 'follow';
   if (!['inherit', 'classic', 'frosted', 'liquid'].includes(S.material)) S.material = 'frosted';
-  if (!['native', 'capsule', 'inherit_capsule'].includes(S.ctl)) S.ctl = 'native';
+  if (!['native', 'capsule', 'inherit_capsule', 'inherit_capsule_accent'].includes(S.ctl)) S.ctl = 'native';
   if (!['idb', 'server'].includes(S.indexStore)) S.indexStore = 'idb';
   const storedOpacity = Number(S.glassOpacity), storedBlur = Number(S.glassBlur);
   S.glassOpacity = Math.max(10, Math.min(96, Number.isFinite(storedOpacity) ? storedOpacity : 82));
@@ -3260,7 +3260,7 @@
     const opacityOut = h('output', { class: 'scrmgr-fl-out' }, opacity + '%'), blurOut = h('output', { class: 'scrmgr-fl-out' }, blur + 'px');
     const opacityIn = h('input', { type: 'range', min: 10, max: 96, step: 1, value: opacity, oninput: () => { opacity = Number(opacityIn.value); opacityOut.textContent = opacity + '%'; } });
     const blurIn = h('input', { type: 'range', min: 0, max: 24, step: 1, value: blur, oninput: () => { blur = Number(blurIn.value); blurOut.textContent = blur + 'px'; } });
-    const ctl = h('select', { class: 'scrmgr-sel' }, [h('option', { value: 'native' }, '原生控件'), h('option', { value: 'capsule' }, '胶囊控件'), h('option', { value: 'inherit_capsule' }, '继承胶囊（跟随主题）')]); ctl.value = S.ctl;
+    const ctl = h('select', { class: 'scrmgr-sel' }, [h('option', { value: 'native' }, '原生控件'), h('option', { value: 'capsule' }, '胶囊控件'), h('option', { value: 'inherit_capsule' }, '继承胶囊（跟随主题色）'), h('option', { value: 'inherit_capsule_accent' }, '继承胶囊（自带高对比色）')]); ctl.value = S.ctl;
     const pins = { arrows: !!S.pin?.arrows, edit: !!S.pin?.edit, del: !!S.pin?.del };
     let borders = { ...S.borders };
     const borderChecks = {};
@@ -3415,6 +3415,8 @@
       const dark = themeIsDark(posterTheme ? 'dark' : theme.value);
       const keep = S.theme; S.theme = posterTheme ? 'dark' : theme.value; const acc = pickAccent(dark); S.theme = keep;
       pv.className = `scrmgr-pv ${mat}` + (posterTheme && mat !== 'inherit' ? ' poster' : '') + (!flatMat ? ` folder-${posterTheme ? 'tint' : folderTheme.value}` : '') + ` folder-arc-${folderArcVisible ? 'on' : 'off'}` + (S.swColor !== false ? ' sw-color' : '') + (!noBorder && !posterTheme && !flatMat && edgeLight ? ` edge-on ${edgeStyle.value}` : '') + (!noBorder && !posterTheme && !flatMat && edgeLight && edgeStyle.value !== 'full' ? ` reflect-${edgeStyle.value === 'diffuse' ? diffuseReflect.value : edgeReflect.value}` : '');
+      pv.dataset.ctl = ctl.value;
+      pv.dataset.mode = dark ? 'dark' : 'light';
       pv.dataset.bdPanel = borders.panel ? 'on' : 'off';
       pv.dataset.bdFolder = borders.folder ? 'on' : 'off';
       pv.dataset.bdRow = borders.row ? 'on' : 'off';
@@ -3430,13 +3432,14 @@
         ...(folder ? [h('i', { class: 'fa-solid fa-folder scrmgr-pv-folder-icon' })] : []),
         h('span', { class: 'scrmgr-pv-nm' }, name),
         ...[[pins.arrows, 'fa-arrow-up'], [pins.arrows, 'fa-arrow-down'], [pins.edit, 'fa-pen'], [pins.del, 'fa-trash'], [!(pins.arrows && pins.edit && pins.del), '⋯']].filter(x => x[0]).map(x => h('span', { class: 'scrmgr-pv-b' }, x[1].startsWith('fa-') ? h('i', { class: 'fa-solid ' + x[1] }) : x[1])),
-        ctl.value === 'capsule' ? h('span', { class: 'scrmgr-pv-sw is-round' + (on ? ' on' : ''), style: 'border-radius:9px!important' }) : ctl.value === 'inherit_capsule' ? h('span', { class: 'scrmgr-pv-sw' + (on ? ' on' : '') }) : h('input', { type: 'checkbox', checked: on, disabled: true, style: 'appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px' }),
+        ctl.value === 'capsule' ? h('span', { class: 'scrmgr-pv-sw is-round' + (on ? ' on' : ''), style: 'border-radius:9px!important' }) : (ctl.value === 'inherit_capsule' || ctl.value === 'inherit_capsule_accent') ? h('input', { type: 'checkbox', class: 'scrmgr-sw scrmgr-pv-real-sw', checked: on, disabled: true }) : h('input', { type: 'checkbox', checked: on, disabled: true, style: 'appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px' }),
         ...(folder ? [h('span', { class: 'scrmgr-folder-arc-layer', 'aria-hidden': 'true' })] : []),
       ]);
       const root = P.getComputedStyle(D.documentElement), body = P.getComputedStyle(D.body);
       const bg = currentBackgroundImage();
       const ink = root.getPropertyValue('--SmartThemeBodyColor').trim() || body.color;
-      pv.style.backgroundImage = bg || 'none'; pv.style.backgroundSize = 'cover'; pv.style.backgroundPosition = 'center';
+      const bgVal = bg || 'none';
+      if (pv.dataset._bg !== bgVal) { pv.dataset._bg = bgVal; pv.style.backgroundImage = bgVal; pv.style.backgroundSize = 'cover'; pv.style.backgroundPosition = 'center'; }
       pv.style.setProperty('--pink', ink); pv.style.setProperty('--pfont', body.fontFamily);
       pv.style.setProperty('--pchat', root.getPropertyValue('--SmartThemeBlurTintColor').trim() || 'var(--pbase)');
       if (theme.value === 'follow') pv.style.setProperty('--pfg', ink);
@@ -3564,7 +3567,7 @@
     curDark = dark; try { applyHl(); } catch {}
     try { quickConfigPreviewRefresh?.(); } catch {}
     if (el.theme) el.theme.textContent = '外观';
-    if (el.ctl) el.ctl.textContent = ({ native: '原生控件', capsule: '胶囊控件', inherit_capsule: '继承胶囊' })[S.ctl] || '原生控件';
+    if (el.ctl) el.ctl.textContent = ({ native: '原生控件', capsule: '胶囊控件', inherit_capsule: '继承胶囊', inherit_capsule_accent: '继承胶囊·自带' })[S.ctl] || '原生控件';
     try {
       const _snap = getAppearanceSnapshot();
       const _sig = JSON.stringify(_snap);
@@ -4027,13 +4030,13 @@
 .scrmgr-box.tall .scrmgr-mb.scrmgr-tool-external-scroll>*{min-width:0}
 .scrmgr-pk.sub{padding-left:26px}
 :is(#scrmgr-root,#scrmgr-quick) input.scrmgr-ck,:is(#scrmgr-root,#scrmgr-quick) input.scrmgr-sw,:is(#scrmgr-root,#scrmgr-quick) input.scrmgr-rd{flex:none;margin:0;accent-color:var(--scrmgr-acc)}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-rd{-webkit-appearance:none!important;appearance:none!important;width:22px!important;height:22px!important;min-width:22px!important;border:2px solid var(--scrmgr-line)!important;background:transparent!important;position:relative!important;padding:0!important;box-shadow:none!important;outline:0}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck{border-radius:7px!important}:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-rd{border-radius:50%!important}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck::before,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-rd::before,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-rd::after,:is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw::before{content:none!important;display:none!important}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck::after{content:''!important;position:absolute!important;inset:0!important;left:0!important;top:0!important;right:0!important;bottom:0!important;display:flex!important;align-items:center;justify-content:center;width:auto!important;height:auto!important;font-size:15px;font-weight:800;color:var(--scrmgr-knob);background:none!important;border:0!important;border-radius:0!important;transform:none!important;box-shadow:none!important;opacity:1!important}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck:checked,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck:indeterminate{border-color:var(--scrmgr-acc)!important;background:var(--scrmgr-acc)!important}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck:checked::after{content:'✓'!important}:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-ck:indeterminate::after{content:'–'!important}
-:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule]) input.scrmgr-rd:checked{border-color:var(--scrmgr-acc)!important;background:radial-gradient(var(--scrmgr-acc) 0 40%,transparent 44%)!important}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-rd{-webkit-appearance:none!important;appearance:none!important;width:22px!important;height:22px!important;min-width:22px!important;border:2px solid var(--scrmgr-line)!important;background:transparent!important;position:relative!important;padding:0!important;box-shadow:none!important;outline:0}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck{border-radius:7px!important}:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-rd{border-radius:50%!important}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck::before,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-rd::before,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-rd::after,:is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw::before{content:none!important;display:none!important}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck::after{content:''!important;position:absolute!important;inset:0!important;left:0!important;top:0!important;right:0!important;bottom:0!important;display:flex!important;align-items:center;justify-content:center;width:auto!important;height:auto!important;font-size:15px;font-weight:800;color:var(--scrmgr-knob);background:none!important;border:0!important;border-radius:0!important;transform:none!important;box-shadow:none!important;opacity:1!important}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck:checked,:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck:indeterminate{border-color:var(--scrmgr-acc)!important;background:var(--scrmgr-acc)!important}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck:checked::after{content:'✓'!important}:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-ck:indeterminate::after{content:'–'!important}
+:is(#scrmgr-root,#scrmgr-quick):is([data-ctl=capsule],[data-ctl=inherit_capsule],[data-ctl=inherit_capsule_accent]) input.scrmgr-rd:checked{border-color:var(--scrmgr-acc)!important;background:radial-gradient(var(--scrmgr-acc) 0 40%,transparent 44%)!important}
 :is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw{-webkit-appearance:none!important;appearance:none!important;width:46px!important;height:26px!important;min-width:46px!important;border-radius:13px!important;border:2px solid var(--scrmgr-line)!important;background:color-mix(in srgb,var(--scrmgr-fg) 14%,transparent)!important;position:relative!important;padding:0!important;box-shadow:none!important;outline:0;transition:background-color .14s ease,border-color .14s ease}
 :is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw::after{content:''!important;position:absolute!important;top:1px!important;left:1px!important;right:auto!important;bottom:auto!important;width:20px!important;height:20px!important;border-radius:50%!important;background:var(--scrmgr-fg)!important;opacity:.55!important;border:0!important;box-shadow:none!important;transform:none!important;display:block!important;transition:.15s}
 :is(#scrmgr-root,#scrmgr-quick)[data-ctl=capsule] input.scrmgr-sw:checked{background:var(--scrmgr-acc)!important;border-color:var(--scrmgr-acc)!important}
@@ -4048,6 +4051,25 @@
 #scrmgr-quick[data-ctl=inherit_capsule] .scrmgr-qwin input.scrmgr-sw{width:34px!important;height:19px!important;min-width:34px!important;max-height:19px!important;min-height:0!important}
 #scrmgr-quick[data-ctl=inherit_capsule] .scrmgr-qwin input.scrmgr-sw::after{top:50%!important;left:2px!important;width:13px!important;height:13px!important;transform:translateY(-50%)!important}
 #scrmgr-quick[data-ctl=inherit_capsule] .scrmgr-qwin input.scrmgr-sw:checked::after{top:50%!important;left:17px!important;transform:translateY(-50%)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule][data-mode=dark] input.scrmgr-sw::after,:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule][data-mode=dark] input.scrmgr-sw:checked::after{background:#f5f6fa!important;opacity:1!important;box-shadow:0 0 0 1px rgba(0,0,0,.48),0 1px 3px rgba(0,0,0,.55)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule][data-mode=light] input.scrmgr-sw::after,:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule][data-mode=light] input.scrmgr-sw:checked::after{background:#1c1d22!important;opacity:1!important;box-shadow:0 0 0 1px rgba(255,255,255,.55),0 1px 3px rgba(0,0,0,.22)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule_accent] input.scrmgr-sw{-webkit-appearance:none!important;appearance:none!important;box-sizing:border-box!important;width:46px!important;height:26px!important;min-width:46px!important;max-height:26px!important;margin:0!important;border-radius:var(--scrmgr-ctl-radius,2px);border:1px solid var(--scrmgr-line);background:color-mix(in srgb,var(--scrmgr-fg) 22%,transparent);position:relative!important;padding:0!important;box-shadow:none!important;outline:0;transition:background-color .14s ease,border-color .14s ease}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule_accent] input.scrmgr-sw::before{content:none!important;display:none!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule_accent] input.scrmgr-sw::after{content:''!important;position:absolute!important;top:50%!important;left:3px!important;right:auto!important;bottom:auto!important;margin:0!important;width:18px!important;height:18px!important;border-radius:50%!important;background:var(--scrmgr-fg);opacity:.9;border:0!important;box-shadow:0 1px 3px rgba(0,0,0,.3)!important;transform:translateY(-50%)!important;display:block!important;transition:.15s}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule_accent] input.scrmgr-sw:checked{background:var(--scrmgr-acc)!important;border-color:var(--scrmgr-acc)!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule_accent] input.scrmgr-sw:checked::after{top:50%!important;left:23px!important;right:auto!important;bottom:auto!important;transform:translateY(-50%)!important;background:var(--scrmgr-knob)!important;opacity:1!important}
+:is(#scrmgr-root,#scrmgr-quick)[data-ctl=inherit_capsule_accent] input.scrmgr-sw:disabled{opacity:.45!important}
+#scrmgr-quick[data-ctl=inherit_capsule_accent] .scrmgr-qwin input.scrmgr-sw{width:34px!important;height:19px!important;min-width:34px!important;max-height:19px!important;min-height:0!important}
+#scrmgr-quick[data-ctl=inherit_capsule_accent] .scrmgr-qwin input.scrmgr-sw::after{top:50%!important;left:2px!important;width:13px!important;height:13px!important;transform:translateY(-50%)!important}
+#scrmgr-quick[data-ctl=inherit_capsule_accent] .scrmgr-qwin input.scrmgr-sw:checked::after{top:50%!important;left:17px!important;transform:translateY(-50%)!important}
+.scrmgr-pv,.scrmgr-pv *,.scrmgr-pv *::before,.scrmgr-pv *::after{transition:none!important;animation:none!important}
+.scrmgr-pv input.scrmgr-pv-real-sw:disabled{opacity:1!important;pointer-events:none!important}
+.scrmgr-pv[data-ctl=inherit_capsule_accent] input.scrmgr-pv-real-sw{width:32px!important;height:18px!important;min-width:32px!important;max-height:18px!important}
+.scrmgr-pv[data-ctl=inherit_capsule_accent] input.scrmgr-pv-real-sw::after{width:13px!important;height:13px!important;left:2px!important}
+.scrmgr-pv[data-ctl=inherit_capsule_accent] input.scrmgr-pv-real-sw:checked::after{left:15px!important}
+.scrmgr-pv[data-ctl=inherit_capsule] input.scrmgr-pv-real-sw{width:32px!important;height:18px!important;min-width:32px!important;max-height:18px!important}
+.scrmgr-pv[data-ctl=inherit_capsule] input.scrmgr-pv-real-sw::after{width:13px!important;height:13px!important;left:2px!important}
+.scrmgr-pv[data-ctl=inherit_capsule] input.scrmgr-pv-real-sw:checked::after{left:15px!important}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-ar2 i,:is(#scrmgr-root,#scrmgr-quick) .scrmgr-i i,:is(#scrmgr-root,#scrmgr-quick) .scrmgr-chev i{color:var(--scrmgr-fg)!important}
 :is(#scrmgr-root,#scrmgr-quick) .scrmgr-ar2.dng i{color:#e5645f!important}
 .scrmgr-row.off .scrmgr-nm .n{opacity:.45}
@@ -5175,7 +5197,7 @@
   const sbx = searchBox('搜索名称…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 180 : 0); }, 'flex:1;min-width:120px');
   el.rangeBtn = btn('区间全选', toggleRangePick);
   el.theme = btn('外观', dlgAppearance);
-  el.ctl = btn('', () => { S.ctl = ({ native: 'capsule', capsule: 'inherit_capsule', inherit_capsule: 'native' })[S.ctl] || 'native'; save(); applyTheme(); });
+  el.ctl = btn('', () => { S.ctl = ({ native: 'capsule', capsule: 'inherit_capsule', inherit_capsule: 'inherit_capsule_accent', inherit_capsule_accent: 'native' })[S.ctl] || 'native'; save(); applyTheme(); });
   el.sync = h('span', { class: 'scrmgr-sync' }, '');
   el.tabs = h('div', { class: 'scrmgr-tabs' }); el.list = h('div', { class: 'scrmgr-list' }); el.sb = h('div', { class: 'scrmgr-sb' });
   const TOOL_ACTIONS = [
