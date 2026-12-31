@@ -1106,13 +1106,16 @@
       const oldByName = new Map((existingFolders || []).map(f => [f.name, f]));
       const sortedGroups = [...bucket.groups].sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0));
       const members = new Map(sortedGroups.map(g => [g.id, []]));
+      const defaultMembers = [];
       for (const [rid, info] of Object.entries(scriptsMeta)) {
         const gid = info?.groupId;
-        if (gid && gid !== '__ungrouped' && members.has(gid)) {
+        if (gid === DEFAULT_GROUP_ID) {
+          defaultMembers.push({ rid, order: Number(info?.order) || 0 });
+        } else if (gid && members.has(gid)) {
           members.get(gid).push({ rid, order: Number(info?.order) || 0 });
         }
       }
-      return sortedGroups.map(g => {
+      const mapped = sortedGroups.map(g => {
         const prev = oldById.get(g.id) || oldByName.get(g.name);
         const list = (members.get(g.id) || []).sort((a, b) => a.order - b.order).map(x => x.rid);
         return {
@@ -1124,6 +1127,18 @@
           regexIds: list,
         };
       });
+      if (defaultMembers.length) {
+        const prevDef = oldById.get(DEFAULT_GROUP_ID) || oldByName.get(DEFAULT_GROUP_NAME);
+        mapped.push({
+          id: DEFAULT_GROUP_ID,
+          name: prevDef?.name || DEFAULT_GROUP_NAME,
+          icon: prevDef?.icon || undefined,
+          color: prevDef?.color || undefined,
+          enabled: true,
+          regexIds: defaultMembers.sort((a, b) => a.order - b.order).map(x => x.rid),
+        });
+      }
+      return mapped;
     } catch (e) {
       rxLog('ERR', '读取柏宝箱分组失败', String(e?.message || e));
       return null;
