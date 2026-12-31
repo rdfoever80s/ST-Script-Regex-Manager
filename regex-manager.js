@@ -500,22 +500,10 @@
     } catch {}
     return pulsed;
   }
-  function _tryCallNativeRegexRefresh() {
+  function _tryCallBaiBaiRefresh() {
     const called = [];
     try {
-      const ctx = _getStCtx();
-      const hosts = [ctx, P, window].filter(Boolean);
-      const regexFns = ['loadRegexScripts', 'reloadRegexScripts', 'renderRegexScripts'];
-      for (const fn of regexFns) {
-        for (const hostObj of hosts) {
-          if (typeof hostObj?.[fn] === 'function') {
-            try { hostObj[fn](); called.push(fn); } catch {}
-            break;
-          }
-        }
-        if (called.length) break;
-      }
-      // 若柏宝箱挂了全局刷新接口，也顺手调用（无则安全跳过）
+      // 仅调用柏宝箱专属的轻量分组重绘接口；绝不调用酒馆 loadRegexScripts / reloadRegexScripts 或派发 SETTINGS_UPDATED，避免触发全局重刷或聊天重载
       const bbHosts = [P?.baiBaiToolkit, window?.baiBaiToolkit, P?.BaiBaiToolkit, window?.BaiBaiToolkit].filter(Boolean);
       const bbFns = ['refreshRegexGroups', 'applyRegexGroups', 'renderRegexGroups', 'refreshRegexList', 'reloadRegexGroups'];
       for (const bh of bbHosts) {
@@ -533,30 +521,20 @@
     if (!nativeRegexDirty) return false;
     if (isGen()) return false;
     try {
-      const ctx = _getStCtx();
-      const es = ctx?.eventSource;
-      const evTypes = ctx?.eventTypes || ctx?.event_types || {};
-      const ev = evTypes.SETTINGS_UPDATED;
-      const hasEmit = !!(es?.emit && ev);
-      if (hasEmit) es.emit(ev);
-      if (es?.emit && evTypes.REGEX_SCRIPTS_UPDATED) {
-        try { es.emit(evTypes.REGEX_SCRIPTS_UPDATED); } catch {}
-      }
-      const called = _tryCallNativeRegexRefresh();
+      const called = _tryCallBaiBaiRefresh();
       const pulsed = _pulseNativeRegexContainers(reason);
-      // 延迟 250ms 再触发一次轻量 DOM 脉冲，确保 settings.json flush / 柏宝箱内部节流结束后也完成视觉重绘
       if (_nativePulseTimer) clearTimeout(_nativePulseTimer);
       _nativePulseTimer = setTimeout(() => {
         _nativePulseTimer = 0;
         if (isGen()) return;
-        _tryCallNativeRegexRefresh();
+        _tryCallBaiBaiRefresh();
         _pulseNativeRegexContainers(reason + ':delayed');
       }, 250);
       nativeRegexDirty = false;
-      rxLog('INFO', `已通知酒馆刷新原生正则与柏宝箱 (${reason || 'SETTINGS_UPDATED'})`, { hasEmit, called, pulsed });
+      rxLog('INFO', `已安全触发分组视觉同步 (${reason || 'dom_pulse'})`, { called, pulsed });
       return true;
     } catch (e) {
-      rxLog('WARN', '通知酒馆刷新面板失败', String(e?.message || e));
+      rxLog('WARN', '通知分组视觉同步失败', String(e?.message || e));
     }
     return false;
   }

@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.56`
+当前版本：`v3.5.57`
 
 ## 核心特性
 
@@ -67,6 +67,10 @@ ST-Script-Regex-Manager/
 - **排查同步异常**：无需打开浏览器控制台，直接打开 `正则管理器 → 偏好 → 查看内置日志`，点击「复制全部」即可获取柏宝箱读取桶键、写入前后组数、校验状态（`verified`）及生成保护队列记录。
 
 ## 更新日志
+
+### v3.5.57
+- **彻底移除分组操作触发的全局重刷风险（`regex-manager.js`）**：`notifyNativeRegexPanel()` 不再派发 `SETTINGS_UPDATED` / `REGEX_SCRIPTS_UPDATED`，也不再调用 `loadRegexScripts()` / `reloadRegexScripts()`，避免打开面板、新建文件夹或移动条目时误触发酒馆聊天重载；现在仅执行零副作用的 DOM `MutationObserver` 脉冲（及若存在的柏宝箱分组重绘接口）。
+- 未改动任何主题、配色、透明度或胶囊样式。
 
 ### v3.5.56
 - **彻底修复柏宝箱 / 酒馆原生正则面板在分组变更后不自动视觉同步的问题（`regex-manager.js`）**：此前 `notifyNativeRegexPanel()` 仅派发 `SETTINGS_UPDATED`，不会触发原生正则列表的 DOM 重绘或柏宝箱 `MutationObserver`。现升级为三层非破坏式刷新：
