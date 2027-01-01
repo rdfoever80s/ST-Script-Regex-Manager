@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.62`
+当前版本：`v3.5.63`
 
 ## 核心特性
 
@@ -67,6 +67,12 @@ ST-Script-Regex-Manager/
 - **排查同步异常**：无需打开浏览器控制台，直接打开 `正则管理器 → 偏好 → 查看内置日志`，点击「复制全部」即可获取柏宝箱读取桶键、写入前后组数、校验状态（`verified`）及生成保护队列记录。
 
 ## 更新日志
+
+### v3.5.63
+- **自适应修复 Android WebView 下悬浮球 Top Layer 与输入框（如 ST-iPhonie）同用闪退问题（双端同步）**：
+  - 实测确认闪退诱因为悬浮球常驻 `popover="manual"` + `showPopover()`（Chromium Top Layer）在特定 Android System WebView 版本下遇到 IME 候选词上屏 / 剪贴板粘贴触发 `libwebviewchromium.so` `SIGSEGV`。
+  - 现自动检测 Android WebView 环境（UA 含 `; wv` 或 `Version/X` + `Chrome/`）：在 Android WebView 下仅让**悬浮球**自动退回普通高优先级 `position: fixed; z-index: 2147482000/2147483646` 显示（`reliftBall()` 同步跳过）；**主面板与快捷面板打开时的 Top Layer 保持不变**；桌面浏览器与 Android 独立 Chrome 完全不受影响。
+  - 未改动任何 CSS、主题、配色或透明度。
 
 ### v3.5.62
 - **按柏宝箱 `ST-BaiBai-Tools` 真实源码精准对接分组视觉同步（`regex-manager.js`）**：

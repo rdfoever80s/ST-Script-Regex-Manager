@@ -4786,6 +4786,12 @@
     try { window.__stmgr_rx?.applySharedEntries?.({ quick: extOn && entries.quick, menu: extOn && entries.menu, float: extOn && entries.float }); } catch {}
     try { window.__stmgr_coord?.syncEntries?.(); } catch {}
   }
+  const _isAndroidWebView = () => {
+    try {
+      const ua = String(P?.navigator?.userAgent || navigator.userAgent || '');
+      return /Android/i.test(ua) && (/\bwv\b/i.test(ua) || (/Version\/\d+/i.test(ua) && /Chrome\/\d+/i.test(ua)));
+    } catch { return false; }
+  };
   function injectBall() {
     if (!D.body) return;
     D.getElementById(BALL)?.remove();
@@ -4797,7 +4803,8 @@
       b.style.left = pos.left + 'px'; b.style.top = pos.top + 'px'; b.style.right = 'auto'; b.style.bottom = 'auto';
     }
     D.body.append(b);
-    try { if (typeof b.showPopover === 'function') { b.setAttribute('popover', 'manual'); b.showPopover(); } } catch {}
+    // Android WebView 下常驻 Top Layer popover 悬浮球会在输入法上屏/粘贴时触发渲染进程 SIGSEGV；自动退回普通高优先级 fixed 显示，桌面与独立 Chrome 仍保持 Top Layer。
+    try { if (!_isAndroidWebView() && typeof b.showPopover === 'function') { b.setAttribute('popover', 'manual'); b.showPopover(); } } catch {}
     attachBallDrag(b); ballEl = b;
     applyBallLook(b);
     if (b.style.left !== 'auto') P.requestAnimationFrame(() => { clampBallPos(b); applyBallDock(b); });

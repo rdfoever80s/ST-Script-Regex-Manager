@@ -3111,8 +3111,14 @@
       console.warn('[正则管理器] Popover 提升降级为普通显示：', e);
     }
   }
+  const _isAndroidWebView = () => {
+    try {
+      const ua = String(P?.navigator?.userAgent || navigator.userAgent || '');
+      return /Android/i.test(ua) && (/\bwv\b/i.test(ua) || (/Version\/\d+/i.test(ua) && /Chrome\/\d+/i.test(ua)));
+    } catch { return false; }
+  };
   function reliftBall() {
-    if (!ballEl?.isConnected) return;
+    if (!ballEl?.isConnected || _isAndroidWebView()) return;
     try {
       if (el.root?.classList.contains('on') || el.quick?.classList.contains('on')) return;
       if (ballEl.matches?.(':popover-open') && typeof ballEl.hidePopover === 'function') ballEl.hidePopover();
@@ -3985,7 +3991,8 @@
     const pos = jget(K.bpos, null);
     if (pos && ballCfg().remember && Number.isFinite(pos.left) && Number.isFinite(pos.top)) { b.style.left = pos.left + 'px'; b.style.top = pos.top + 'px'; b.style.right = 'auto'; b.style.bottom = 'auto'; }
     D.body.append(b);
-    try { if (typeof b.showPopover === 'function') { b.setAttribute('popover', 'manual'); b.showPopover(); } } catch {}
+    // Android WebView 下悬浮球自动退回普通高优先级 fixed 显示，避免触发输入法/粘贴时 Top Layer SIGSEGV 闪退。
+    try { if (!_isAndroidWebView() && typeof b.showPopover === 'function') { b.setAttribute('popover', 'manual'); b.showPopover(); } } catch {}
     attachBallDrag(b); ballEl = b; applyBallLook(b);
     P.requestAnimationFrame(() => applyBallDock(b));
     updateEntryVisibility();
