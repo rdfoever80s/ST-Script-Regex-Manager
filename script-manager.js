@@ -3983,7 +3983,7 @@
 .scrmgr-bd.w{background:rgba(229,160,50,.35)}.scrmgr-bd.a{background:var(--scrmgr-tint);border:1px solid var(--scrmgr-acc)}
 .scrmgr-sb{display:flex;flex-direction:column;gap:5px;padding:7px 10px}
 .scrmgr-empty{padding:30px;text-align:center;opacity:.6}
-.scrmgr-mask{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:8px;z-index:5}
+.scrmgr-mask{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:8px;z-index:20}
 .scrmgr-box{width:min(560px,100%);max-height:94%;display:flex;flex-direction:column;border-radius:12px}.scrmgr-box.wide{width:min(760px,100%)}
 .scrmgr-mh{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--scrmgr-line)}
 .scrmgr-mb{padding:10px 12px;overflow:auto;flex:1}

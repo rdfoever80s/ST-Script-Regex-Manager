@@ -4069,7 +4069,7 @@
 .rxmgr-bd.w{background:rgba(229,160,50,.35)}.rxmgr-bd.a{background:var(--rxmgr-tint);border:1px solid var(--rxmgr-acc)}
 .rxmgr-sb{display:flex;flex-direction:column;gap:5px;padding:7px 10px}
 .rxmgr-empty{padding:30px;text-align:center;opacity:.6}
-.rxmgr-mask{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:8px;z-index:5}
+.rxmgr-mask{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:8px;z-index:20}
 .rxmgr-box{width:min(560px,100%);max-height:94%;display:flex;flex-direction:column;border-radius:12px}.rxmgr-box.wide{width:min(760px,100%)}
 .rxmgr-mh{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--rxmgr-line)}
 .rxmgr-mb{padding:10px 12px;overflow:auto;flex:1}
