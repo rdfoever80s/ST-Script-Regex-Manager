@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.61`
+当前版本：`v3.5.62`
 
 ## 核心特性
 
@@ -67,6 +67,12 @@ ST-Script-Regex-Manager/
 - **排查同步异常**：无需打开浏览器控制台，直接打开 `正则管理器 → 偏好 → 查看内置日志`，点击「复制全部」即可获取柏宝箱读取桶键、写入前后组数、校验状态（`verified`）及生成保护队列记录。
 
 ## 更新日志
+
+### v3.5.62
+- **按柏宝箱 `ST-BaiBai-Tools` 真实源码精准对接分组视觉同步（`regex-manager.js`）**：
+  - 根因定位：柏宝箱 `regexVue.js` 的 `isRegexVueListModelStale()` 只检查数组长度、对象引用身份、名称与开关，不检查 `regexListGroups`；且其 `MutationObserver` 监听 `#regex_container` 并在 `areRegexVueManagerTargetsOwned()` 返回 `false` 时才走 `reclaimRegexVueManagerTargets() → refreshRegexVueManagerIfDataChanged() → syncRegexVueManagerState()`。
+  - 修复方案：在 `writeBaiBaiGroups()` 校验写入成功后对当前作用域首条正则做零字段变化的浅克隆（仅换对象引用），并在 `notifyNativeRegexPanel()` 中临时摘除 `.bai-bai-regex-vue-list` 标记后向 `#regex_container` 发一次 `childList` 脉冲（附 `600ms` 无损恢复兜底）。无需派发 `SETTINGS_UPDATED`、无需调用 `loadRegexScripts()`、绝不触发聊天重载。
+- 未改动任何主题、配色、透明度、胶囊或弹窗层级样式。
 
 ### v3.5.61
 - **修复弹窗被悬浮底栏遮挡的层级问题（双端同步）**：将 `.scrmgr-mask` 与 `.rxmgr-mask` 的 `z-index` 从 `5` 提升至 `20`（高于悬浮底栏 `.is-float` 的 `8`，低于字体预览浮层的 `40`），解决「移动到文件夹」等弹窗的底部按钮被底栏盖住导致无法点击的问题。未改动任何其它样式。

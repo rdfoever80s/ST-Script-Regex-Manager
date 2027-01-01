@@ -483,58 +483,58 @@
     _chatReloadTimer = setTimeout(run, 240);
     return true;
   }
-  function _pulseNativeRegexContainers(reason = '') {
-    const pulsed = [];
+  function _triggerBaiBaiVueResync(reason = '') {
+    const info = { reclaimed: false, pulsed: [] };
     try {
       const doc = P?.document || D || document;
+      const rc = doc.getElementById('regex_container');
       const ids = ['saved_regex_scripts', 'saved_preset_scripts', 'saved_scoped_scripts'];
+      // 对齐柏宝箱 regexVue.js 的 areRegexVueManagerTargetsOwned() + installRegexVueManager()：
+      // 临时摘除一个容器的 bai-bai-regex-vue-list 类名，并向 #regex_container 发送 childList comment 脉冲；
+      // 柏宝箱 MutationObserver 会立即走 reclaimRegexVueManagerTargets() → refreshRegexVueManagerIfDataChanged() → syncRegexVueManagerState()，
+      // 零 SETTINGS_UPDATED、零 loadRegexScripts、零聊天重载。
+      let toggledEl = null;
       for (const cid of ids) {
         const box = doc.getElementById(cid);
         if (!box) continue;
-        // 通过无副作用的 comment 节点触发原生正则列表上的 MutationObserver（柏宝箱/酒馆盒子依赖列表 DOM 变动重绘分组）
-        const marker = doc.createComment(`rxmgr-sync:${reason || 'update'}`);
-        box.appendChild(marker);
-        marker.remove();
-        pulsed.push(cid);
-      }
-    } catch {}
-    return pulsed;
-  }
-  function _tryCallBaiBaiRefresh() {
-    const called = [];
-    try {
-      // 仅调用柏宝箱专属的轻量分组重绘接口；绝不调用酒馆 loadRegexScripts / reloadRegexScripts 或派发 SETTINGS_UPDATED，避免触发全局重刷或聊天重载
-      const bbHosts = [P?.baiBaiToolkit, window?.baiBaiToolkit, P?.BaiBaiToolkit, window?.BaiBaiToolkit].filter(Boolean);
-      const bbFns = ['refreshRegexGroups', 'applyRegexGroups', 'renderRegexGroups', 'refreshRegexList', 'reloadRegexGroups'];
-      for (const bh of bbHosts) {
-        for (const fn of bbFns) {
-          if (typeof bh?.[fn] === 'function') {
-            try { bh[fn](); called.push('bb.' + fn); } catch {}
-          }
+        const owned = box.querySelector(':scope > .bai-bai-regex-vue-list');
+        if (owned && !toggledEl) {
+          owned.classList.remove('bai-bai-regex-vue-list');
+          toggledEl = owned;
+          info.reclaimed = true;
+          info.pulsed.push(cid);
+          break;
         }
       }
+      if (rc) {
+        const marker = doc.createComment(`rxmgr-bb-sync:${reason || 'update'}`);
+        rc.appendChild(marker);
+        marker.remove();
+        if (!info.pulsed.includes('regex_container')) info.pulsed.push('regex_container');
+      }
+      // 兜底：若节点仍在文档中且柏宝箱未在 600ms 内重挂（例如功能已关闭），恢复原类名保持无损
+      if (toggledEl) {
+        setTimeout(() => {
+          try {
+            if (toggledEl.isConnected && !toggledEl.classList.contains('bai-bai-regex-vue-list')) {
+              toggledEl.classList.add('bai-bai-regex-vue-list');
+            }
+          } catch {}
+        }, 600);
+      }
     } catch {}
-    return called;
+    return info;
   }
-  let _nativePulseTimer = 0;
   function notifyNativeRegexPanel(reason = '') {
     if (!nativeRegexDirty) return false;
     if (isGen()) return false;
     try {
-      const called = _tryCallBaiBaiRefresh();
-      const pulsed = _pulseNativeRegexContainers(reason);
-      if (_nativePulseTimer) clearTimeout(_nativePulseTimer);
-      _nativePulseTimer = setTimeout(() => {
-        _nativePulseTimer = 0;
-        if (isGen()) return;
-        _tryCallBaiBaiRefresh();
-        _pulseNativeRegexContainers(reason + ':delayed');
-      }, 250);
+      const res = _triggerBaiBaiVueResync(reason);
       nativeRegexDirty = false;
-      rxLog('INFO', `已安全触发分组视觉同步 (${reason || 'dom_pulse'})`, { called, pulsed });
+      rxLog('INFO', `已安全触发柏宝箱 Vue 分组重绘 (${reason || 'bb_sync'})`, res);
       return true;
     } catch (e) {
-      rxLog('WARN', '通知分组视觉同步失败', String(e?.message || e));
+      rxLog('WARN', '通知柏宝箱分组视觉同步失败', String(e?.message || e));
     }
     return false;
   }
@@ -1088,6 +1088,21 @@
         _lastBbKey = fk;
         _lastBbSig = nextBucketSig;
         nativeRegexDirty = true;
+        // 柏宝箱 Vue isRegexVueListModelStale() 仅比对数组长度/对象身份/名称/开关，不比对 regexListGroups；
+        // 对当前作用域首条正则做零字段变化的浅克隆（仅换对象引用），让柏宝箱下次校验必然重读分组并同步 Vue 列表。
+        try {
+          if (sc === 'global' && Array.isArray(ctx?.extensionSettings?.regex) && ctx.extensionSettings.regex.length) {
+            ctx.extensionSettings.regex[0] = { ...ctx.extensionSettings.regex[0] };
+          } else if (sc === 'character') {
+            const cid = ctx?.characterId;
+            const ch = cid !== undefined && cid !== null ? ctx?.characters?.[Number(cid)] : null;
+            const extArr = ch?.data?.extensions?.regex_scripts;
+            if (Array.isArray(extArr) && extArr.length) extArr[0] = { ...extArr[0] };
+          } else if (sc === 'preset') {
+            const pArr = ctx?.extensionSettings?.preset_regex_scripts;
+            if (Array.isArray(pArr) && pArr.length) pArr[0] = { ...pArr[0] };
+          }
+        } catch {}
       }
       let saveMode = 'none';
       try {
