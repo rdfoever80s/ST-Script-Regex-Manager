@@ -2681,7 +2681,6 @@
     const t = h('div', { class: 'scrmgr-tray', 'data-tray': id }, h('div', { class: 'scrmgr-tray-in' }, h('div', { class: 'scrmgr-tray-bar' }, trayItems.get(id).map(([text, icon, fn, c, off]) => h('button', { class: 'scrmgr-b ' + (c || ''), disabled: off, onclick: fn }, [h('i', { class: 'fa-solid ' + icon }), text])))));
     return t;
   }
-  const ANIM = { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' };
   function closeTrays() {
     el.list.querySelectorAll('.scrmgr-tray[data-tray]').forEach(t => t.remove());
     el.list.querySelectorAll('.scrmgr-more.on').forEach(b => b.classList.remove('on'));
@@ -5197,7 +5196,6 @@
     } catch {}
   };
   const styleWatch = new P.MutationObserver(keepStyle); styleWatch.observe(D.head, { childList: true });
-  const styleTimer = 0;
   let sbxTimer = 0;
   const sbx = searchBox('搜索名称…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 180 : 0); }, 'flex:1;min-width:120px');
   el.rangeBtn = btn('区间全选', toggleRangePick);

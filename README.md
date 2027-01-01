@@ -2,7 +2,7 @@
 
 适用于 **SillyTavern（酒馆）** 的合并管理扩展，将 **脚本管理器** 与 **正则管理器** 整合到统一入口与主题外壳中，兼顾手机端流畅度、安全暂存、柏宝箱分组同步与聊天生成保护。
 
-当前版本：`v3.5.63`
+当前版本：`v3.5.64`
 
 ## 核心特性
 
@@ -68,20 +68,25 @@ ST-Script-Regex-Manager/
 
 ## 更新日志
 
+### v3.5.64
+- **对照酒馆助手 `JS-Slash-Runner v4.12.0` 源码完成三项优化（`regex-manager.js`）**：
+  - 修正预设作用域浅克隆唤醒柏宝箱的路径为 `oai_settings.extensions.regex_scripts`（原 `extensionSettings.preset_regex_scripts` 路径不匹配）。
+  - 角色卡作用域优先直写 `ctx.writeExtensionField(String(cid), 'regex_scripts', nextNative)`，保留 `_rawNative` 与 `substituteRegex` 字段（避免 `TavernHelper.from_tavern_regex()` 硬编码清零为 `0`）。
+  - 避免 `saveAll()` 在走 `TavernHelper.replaceTavernRegexes()` 时重复触发 `scheduleChatReload()`（酒馆助手内部已自带 `render_tavern_regexes_debounced()`）。
+- **清理冗余代码**：移除脚本端与正则端未使用的 `ANIM` 和 `styleTimer` 死变量；清理 `README.md` 历史版本说明里的冗余备注。
+
 ### v3.5.63
 - **自适应修复 Android WebView 下悬浮球 Top Layer 与输入框（如 ST-iPhonie）同用闪退问题（双端同步）**：
   - 实测确认闪退诱因为悬浮球常驻 `popover="manual"` + `showPopover()`（Chromium Top Layer）在特定 Android System WebView 版本下遇到 IME 候选词上屏 / 剪贴板粘贴触发 `libwebviewchromium.so` `SIGSEGV`。
   - 现自动检测 Android WebView 环境（UA 含 `; wv` 或 `Version/X` + `Chrome/`）：在 Android WebView 下仅让**悬浮球**自动退回普通高优先级 `position: fixed; z-index: 2147482000/2147483646` 显示（`reliftBall()` 同步跳过）；**主面板与快捷面板打开时的 Top Layer 保持不变**；桌面浏览器与 Android 独立 Chrome 完全不受影响。
-  - 未改动任何 CSS、主题、配色或透明度。
 
 ### v3.5.62
 - **按柏宝箱 `ST-BaiBai-Tools` 真实源码精准对接分组视觉同步（`regex-manager.js`）**：
   - 根因定位：柏宝箱 `regexVue.js` 的 `isRegexVueListModelStale()` 只检查数组长度、对象引用身份、名称与开关，不检查 `regexListGroups`；且其 `MutationObserver` 监听 `#regex_container` 并在 `areRegexVueManagerTargetsOwned()` 返回 `false` 时才走 `reclaimRegexVueManagerTargets() → refreshRegexVueManagerIfDataChanged() → syncRegexVueManagerState()`。
   - 修复方案：在 `writeBaiBaiGroups()` 校验写入成功后对当前作用域首条正则做零字段变化的浅克隆（仅换对象引用），并在 `notifyNativeRegexPanel()` 中临时摘除 `.bai-bai-regex-vue-list` 标记后向 `#regex_container` 发一次 `childList` 脉冲（附 `600ms` 无损恢复兜底）。无需派发 `SETTINGS_UPDATED`、无需调用 `loadRegexScripts()`、绝不触发聊天重载。
-- 未改动任何主题、配色、透明度、胶囊或弹窗层级样式。
 
 ### v3.5.61
-- **修复弹窗被悬浮底栏遮挡的层级问题（双端同步）**：将 `.scrmgr-mask` 与 `.rxmgr-mask` 的 `z-index` 从 `5` 提升至 `20`（高于悬浮底栏 `.is-float` 的 `8`，低于字体预览浮层的 `40`），解决「移动到文件夹」等弹窗的底部按钮被底栏盖住导致无法点击的问题。未改动任何其它样式。
+- **修复弹窗被悬浮底栏遮挡的层级问题（双端同步）**：将 `.scrmgr-mask` 与 `.rxmgr-mask` 的 `z-index` 从 `5` 提升至 `20`（高于悬浮底栏 `.is-float` 的 `8`，低于字体预览浮层的 `40`），解决「移动到文件夹」等弹窗的底部按钮被底栏盖住导致无法点击的问题。
 
 ### v3.5.60
 - **移除 `inherit_capsule` 圆点强制描边与白/黑底色覆盖**：恢复滑块圆点原有无描边、无阴影的干净样式（保留双端两种继承胶囊选项、真实开关预览与防频闪优化）。
@@ -97,20 +102,18 @@ ST-Script-Regex-Manager/
 
 ### v3.5.57
 - **彻底移除分组操作触发的全局重刷风险（`regex-manager.js`）**：`notifyNativeRegexPanel()` 不再派发 `SETTINGS_UPDATED` / `REGEX_SCRIPTS_UPDATED`，也不再调用 `loadRegexScripts()` / `reloadRegexScripts()`，避免打开面板、新建文件夹或移动条目时误触发酒馆聊天重载；现在仅执行零副作用的 DOM `MutationObserver` 脉冲（及若存在的柏宝箱分组重绘接口）。
-- 未改动任何主题、配色、透明度或胶囊样式。
 
 ### v3.5.56
 - **彻底修复柏宝箱 / 酒馆原生正则面板在分组变更后不自动视觉同步的问题（`regex-manager.js`）**：此前 `notifyNativeRegexPanel()` 仅派发 `SETTINGS_UPDATED`，不会触发原生正则列表的 DOM 重绘或柏宝箱 `MutationObserver`。现升级为三层非破坏式刷新：
   1. 派发 `SETTINGS_UPDATED`（及若存在的 `REGEX_SCRIPTS_UPDATED`）；
   2. 若全局暴露了原生正则列表刷新函数或柏宝箱刷新接口，自动安全调用；
   3. 对 `#saved_regex_scripts` / `#saved_preset_scripts` / `#saved_scoped_scripts` 发送无副作用 comment 节点 `childList` 脉冲（并在 `250ms` 后补发一次），立即唤醒柏宝箱 / 盒子重新按最新分组排版，无需再去原生新建/导入正则或重启酒馆。
-- 未改动任何主题、配色、透明度或胶囊样式。
 
 ### v3.5.55
-- **修复「继承胶囊」开关圆点与轨道错位**：为 `[data-ctl=inherit_capsule]` 的滑块轨道锁定 `box-sizing: border-box`、`max-height` 与 `margin: 0`，并将圆点改为 `top: 50% !important; transform: translateY(-50%) !important;` 垂直居中及锁定 `border-radius: 50% !important`，防止被酒馆主题的 `transform` 偏移到顶部居中。未改动任何主题配色、透明度或无关样式。
+- **修复「继承胶囊」开关圆点与轨道错位**：为 `[data-ctl=inherit_capsule]` 的滑块轨道锁定 `box-sizing: border-box`、`max-height` 与 `margin: 0`，并将圆点改为 `top: 50% !important; transform: translateY(-50%) !important;` 垂直居中及锁定 `border-radius: 50% !important`，防止被酒馆主题的 `transform` 偏移到顶部居中。
 
 ### v3.5.54
-- **完善「继承胶囊（跟随主题）」基于胶囊本身扩展**：复选框（`.scrmgr-ck` / `.rxmgr-ck`）与单选框（`.scrmgr-rd` / `.rxmgr-rd`）完整沿用胶囊控件样式；开关（`.scrmgr-sw` / `.rxmgr-sw`）在胶囊滑块结构上放开圆角与配色锁定，直接继承当前酒馆主题风格；外观预览中不再显示原生复选框，仅「原生控件」显示标准复选框。未改动任何透明度、材质或无关样式。
+- **完善「继承胶囊（跟随主题）」基于胶囊本身扩展**：复选框（`.scrmgr-ck` / `.rxmgr-ck`）与单选框（`.scrmgr-rd` / `.rxmgr-rd`）完整沿用胶囊控件样式；开关（`.scrmgr-sw` / `.rxmgr-sw`）在胶囊滑块结构上放开圆角与配色锁定，直接继承当前酒馆主题风格；外观预览中不再显示原生复选框，仅「原生控件」显示标准复选框。
 
 ### v3.5.53
 - **修正「继承胶囊（跟随主题）」控件样式（`inherit_capsule`）**：不再回退成原生复选框，而是保留和外观预览里一致的**方胶囊滑块结构**（轨道圆角与配色自适应酒馆主题变量 `--SmartThemeQuoteColor` / `--SmartThemeBorderColor` / `--SmartThemeBodyColor`，且圆角不锁死 `!important`）；外观预览现在明确区分三态：
@@ -121,7 +124,7 @@ ST-Script-Regex-Manager/
 ### v3.5.52
 - **新增「继承胶囊（跟随主题）」控件样式（`inherit_capsule`）**：双端（脚本管理器 / 正则管理器）「外观与材质 → 控件样式」新增该选项，直接继承酒馆当前主题的复选/胶囊开关外观，不再被插件写死的圆胶囊样式覆盖；脚本端底栏快捷切换按钮同步支持三态循环切换（`原生控件 → 胶囊控件 → 继承胶囊`）。
 - **预览区三态明确区分**：外观预览中「原生控件」显示标准原生复选框，「胶囊控件」显示插件圆胶囊开关，「继承胶囊」显示继承当前酒馆主题的开关样式。
-- **清理冗余代码**：移除未使用的 `below`（脚本端）、`rxSig` 与重复定义 `hasBaiBaiGroups()`（正则端，统一复用 `hasBaiBai()`），并补充 `S.ctl` 读取兜底校验；未改动任何主题配色、透明度或现有样式。
+- **清理冗余代码**：移除未使用的 `below`（脚本端）、`rxSig` 与重复定义 `hasBaiBaiGroups()`（正则端，统一复用 `hasBaiBai()`），并补充 `S.ctl` 读取兜底校验。
 
 ### v3.5.51
 - **修复「默认分组」成员在 `v3.5.50` 中跑到列表顶部的问题（`regex-manager.js`）**：此前 `readBaiBaiGroups()` 读取柏宝箱时跳过了 `groupId === '__ungrouped'` 的记录（旧版仅靠 `ensureDefaultGroup()` 兜底吞入）；现显式还原 `groupId === '__ungrouped'` 到「默认分组」（与原生 `默认分组 16` 一致），而**未在柏宝箱 `scripts` 中分配任何分组的游离正则**（如新建的 `自检换行`）继续保留在列表顶部。
@@ -140,10 +143,10 @@ ST-Script-Regex-Manager/
 - **补齐默认分组删除保护**：`rowTools()` 与 `qRowActs()` 新增可选 `noDel` 参数（与脚本端对齐），在「默认分组」（`__ungrouped`）上禁用删除按钮，并在 `dlgFolder()` / `dlgDelFolder()` 中拦截默认分组删除以防误删未分组正则。
 - **清理细节**：补齐 `S.qview` 初始化默认字段 `statusFilter: true`；同步更新 `manifest.json` 与 `README.md` 版本号至 `v3.5.48`。
 
-- **v3.5.44**：修复**角色卡 / 预设**作用域下导入或修改脚本、正则后立即刷新页面可能丢失的问题：`script-manager.js` 在 `replaceScriptTrees()` 后新增 `persistScopeAfterWrite()`，`regex-manager.js` 在 `replaceTavernRegexes(..., { flush: true })` 后补齐角色卡 `saveCharacterDebounced.flush()` + `writeExtensionField`（自动识别已有 `tavern_helper` / `TavernHelper` 与 `regex_scripts` 键名，不臆造键名）以及预设 `saveSettingsDebounced.flush()`，确保落盘完成再显示 `✓ 已同步`。未改动任何 CSS。
-- **v3.5.43**：正则管理器「偏好与安全」新增独立开关 **拦截正则开关，点「总保存」再统一刷新**（`S.deferSwitchReload`，默认开启）：开启时所有单条与分组开关（含美化/隐藏）全部先暂存在草稿中，避免连续切换导致多次 `reloadCurrentChat()` 耗时或异常，点击「总保存」后才统一写入并仅安全刷新一次；关闭后恢复原有「美化/隐藏」开关实时生效模式。未改动任何 CSS。
+- **v3.5.44**：修复**角色卡 / 预设**作用域下导入或修改脚本、正则后立即刷新页面可能丢失的问题：`script-manager.js` 在 `replaceScriptTrees()` 后新增 `persistScopeAfterWrite()`，`regex-manager.js` 在 `replaceTavernRegexes(..., { flush: true })` 后补齐角色卡 `saveCharacterDebounced.flush()` + `writeExtensionField`（自动识别已有 `tavern_helper` / `TavernHelper` 与 `regex_scripts` 键名，不臆造键名）以及预设 `saveSettingsDebounced.flush()`，确保落盘完成再显示 `✓ 已同步`。
+- **v3.5.43**：正则管理器「偏好与安全」新增独立开关 **拦截正则开关，点「总保存」再统一刷新**（`S.deferSwitchReload`，默认开启）：开启时所有单条与分组开关（含美化/隐藏）全部先暂存在草稿中，避免连续切换导致多次 `reloadCurrentChat()` 耗时或异常，点击「总保存」后才统一写入并仅安全刷新一次；关闭后恢复原有「美化/隐藏」开关实时生效模式。
 - **v3.5.42**：① 修复部分酒馆主题把 `#mes_stop` 停止图标常驻显示时，`isGen()` 误判为「聊天生成中」、导致「总保存」被拦截且美化开关被迫暂存的问题（改为优先判断 `streamingProcessor`、发送按钮可见态与真实 `GENERATION_STARTED` 事件）。② 恢复正则快捷小面板条目上被 `v3.5.36`/`v3.5.37` 默认开启垃圾桶后误隐藏的「美化 / 功能」紫色标签。
-- **v3.5.41**：处理重复脚本多选覆盖（勾选 2 个及以上目标）时新增「保留位置」下拉选择（`state.keepId`），可明确指定新脚本最终保留在哪个旧脚本的位置；若选的是「导入到根目录下方」则直接给出说明提示；取消勾选当前保留位时自动顺延至剩余首个目标。未改动任何 CSS。
+- **v3.5.41**：处理重复脚本多选覆盖（勾选 2 个及以上目标）时新增「保留位置」下拉选择（`state.keepId`），可明确指定新脚本最终保留在哪个旧脚本的位置；若选的是「导入到根目录下方」则直接给出说明提示；取消勾选当前保留位时自动顺延至剩余首个目标。
 - **v3.5.40**：处理重复脚本面板顶部新增「全部覆盖同名同族」批量按钮，与「跳过 / 保留」单选完全互斥，点击后同步勾选所有完全同名与格式版本同族目标（不误碰普通相似项）；「合并方式」与上方单选/复选双向联动，跳过或保留时自动清空合并模式选中态，取消勾选某个同名同族目标时自动切回按勾选覆盖，避免误删。
 - **v3.5.39**：修复入口显隐联动遗漏：取消勾选「魔法棒菜单入口」时同步隐藏 `正则管理器`（`#rxmgr-wand`）；取消勾选「悬浮球入口」时同步隐藏双球模式正则悬浮球（`#stmgr-ball-rx`）；扩展总开关关闭时统一隐藏全部魔法棒入口、悬浮球与快速回复按钮；并在启动挂载时立即同步一次避免首帧闪烁。同时精简 `index.js` 启动阶段多余的 `setTimeout` 并为挂载轮询增加上限。
 - **v3.5.38**：① 导入查重面板升级：「跳过此脚本」与「作为新脚本导入」保持互斥单选，所有「替换为」目标改为复选框支持多选（例如勾选两个较新版本一起覆盖合并，保留更早版本不动），执行时以首个勾选位置作为保留位并移除其余已勾选目标；底部统计同步显示实际覆盖目标数。② 新增偏好「处理重复点『返回』时回到导入面板」（`S.dupBackToImport`，默认关闭），开启后点击「返回」可带原选项回到导入面板。③ 轻量优化 `commitLocalPatch`（纯开关切换跳过无关名称索引刷新、补丁撤销栈上限调整为 20），清理正则端失效的 `qtrash` 字段并同步启动日志版本号。

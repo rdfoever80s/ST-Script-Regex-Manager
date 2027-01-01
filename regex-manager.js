@@ -118,22 +118,29 @@
         return;
       }
     }
+    // 角色卡作用域优先直写 writeExtensionField，保留 _rawNative 与 substituteRegex（避开 TavernHelper from_tavern_regex 硬编码 substituteRegex: 0）
+    if (opt?.type === 'character' && Array.isArray(arr)) {
+      const ctx = window.SillyTavern?.getContext?.() || P?.SillyTavern?.getContext?.();
+      const cid = ctx?.characterId;
+      const ch = cid !== undefined && cid !== null ? ctx?.characters?.[Number(cid)] : null;
+      if (ch?.data?.extensions && typeof ctx?.writeExtensionField === 'function') {
+        const nextNative = arr.map(_stHelperToNative);
+        await ctx.writeExtensionField(String(cid), 'regex_scripts', nextNative);
+        if (flush && typeof ctx.saveCharacterDebounced?.flush === 'function') {
+          try { ctx.saveCharacterDebounced.flush(); } catch {}
+        }
+        try {
+          if (typeof rxLog === 'function') rxLog('INFO', `酒馆正则写入 (character): ${nextNative.length} 条`, { via: 'writeExtensionField', flush });
+        } catch {}
+        return { viaHelper: false };
+      }
+    }
     if (window.TavernHelper && typeof window.TavernHelper.replaceTavernRegexes === 'function') {
-      const r = await window.TavernHelper.replaceTavernRegexes(arr, opt);
+      await window.TavernHelper.replaceTavernRegexes(arr, opt);
       if (flush) {
         try {
           const ctx = window.SillyTavern?.getContext?.() || P?.SillyTavern?.getContext?.();
-          if (opt?.type === 'character' && ctx) {
-            if (typeof ctx.saveCharacterDebounced?.flush === 'function') {
-              try { ctx.saveCharacterDebounced.flush(); } catch {}
-            }
-            const cid = ctx.characterId;
-            const ch = cid !== undefined && cid !== null ? ctx.characters?.[Number(cid)] : null;
-            const ext = ch?.data?.extensions;
-            if (ext && typeof ctx.writeExtensionField === 'function' && Array.isArray(ext.regex_scripts)) {
-              await ctx.writeExtensionField(Number(cid), 'regex_scripts', ext.regex_scripts);
-            }
-          } else if (opt?.type === 'preset' && typeof ctx?.saveSettingsDebounced?.flush === 'function') {
+          if (opt?.type === 'preset' && typeof ctx?.saveSettingsDebounced?.flush === 'function') {
             ctx.saveSettingsDebounced();
             ctx.saveSettingsDebounced.flush();
           }
@@ -144,7 +151,7 @@
       try {
         if (typeof rxLog === 'function') rxLog('INFO', `酒馆正则写入 (${scopeLabel}): ${arr?.length || 0} 条`, { via: 'TavernHelper', flush });
       } catch {}
-      return r;
+      return { viaHelper: true };
     }
   }
   const P = window.parent, D = P.document, LS = P.localStorage;
@@ -1099,7 +1106,7 @@
             const extArr = ch?.data?.extensions?.regex_scripts;
             if (Array.isArray(extArr) && extArr.length) extArr[0] = { ...extArr[0] };
           } else if (sc === 'preset') {
-            const pArr = ctx?.extensionSettings?.preset_regex_scripts;
+            const pArr = ctx?.chatCompletionSettings?.extensions?.regex_scripts || P?.oai_settings?.extensions?.regex_scripts || window?.oai_settings?.extensions?.regex_scripts || ctx?.extensionSettings?.preset_regex_scripts;
             if (Array.isArray(pArr) && pArr.length) pArr[0] = { ...pArr[0] };
           }
         } catch {}
@@ -1530,7 +1537,7 @@
         if (!overwrite) return;
       }
       const out = buildSaveOrder().map(r => cloneRegex(r));
-      await _withRxWriteLock(() => replaceTavernRegexes(out, scopeOpt(baseScope), { flush: true }));
+      const _wrRes = await _withRxWriteLock(() => replaceTavernRegexes(out, scopeOpt(baseScope), { flush: true }));
       const wr = saveFolderLayout(trees, baseScope, baseOwner);
       if (wr?.reason === 'written') nativeRegexDirty = true;
       baseMap = new Map(out.map(r => [r.id, cloneRegex(r)]));
@@ -1543,7 +1550,7 @@
       undo = [];
       syncDirtyUI();
       render();
-      scheduleChatReload('save_all', false);
+      if (!_wrRes?.viaHelper) scheduleChatReload('save_all', false);
       toast('✓ 总保存成功，已推送到酒馆并刷新聊天');
     } catch (e) {
       toast('总保存失败：' + (e?.message || e), true, 5000);
@@ -2239,7 +2246,6 @@
   const hdl = (id, g) => moveLock || S.drag === false ? null : handle(id, g);
   const pinned = k => !!(S.expand || S.pin?.[k]);
   const trayItems = new Map();
-  const ANIM = { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' };
   function makeTray(id) {
     return h('div', { class: 'rxmgr-tray on', 'data-tray': id }, h('div', { class: 'rxmgr-tray-in' }, h('div', { class: 'rxmgr-tray-bar' }, trayItems.get(id).map(([text, icon, fn, c, off]) => h('button', { class: 'rxmgr-b ' + (c || ''), disabled: off, onclick: fn }, [h('i', { class: 'fa-solid ' + icon }), text])))));
   }
@@ -4623,7 +4629,6 @@
     } catch {}
   };
   const styleWatch = new P.MutationObserver(keepStyle); styleWatch.observe(D.head, { childList: true });
-  const styleTimer = 0;
 
   let sbxTimer = 0;
   const sbx = searchBox('搜索名称或正则…', v => { q = v; clearTimeout(sbxTimer); sbxTimer = setTimeout(render, v ? 200 : 0); }, 'flex:1;min-width:120px');
